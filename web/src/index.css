@@ -8,6 +8,7 @@
     color: #f8f7ff;
     font-family: 'Segoe UI', Inter, system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     overflow-x: clip;
+    scroll-padding-top: 84px;
   }
 
   body {
@@ -36,10 +37,10 @@
 }
 
 .glass-nav {
-  background: rgba(8, 8, 16, 0.72);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(8, 8, 16, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 .text-gradient {
@@ -125,6 +126,29 @@
   animation: ambientPulse 7s ease-in-out infinite;
 }
 
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 200;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #8855ff;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: top 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.skip-link:focus {
+  top: 14px;
+  outline: 2px solid #c4b5fd;
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 @keyframes dashTravel {
   to {
     stroke-dashoffset: -32;
@@ -133,4 +157,40 @@
 
 .animate-dash {
   animation: dashTravel 1.6s linear infinite;
+}
+
+@keyframes lanePulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scaleX(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.animate-lane {
+  transform-origin: left center;
+  animation: lanePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes barShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.bar-fill-peak {
+  background: linear-gradient(90deg, #6d4aff 0%, #9f85ff 45%, #c4b5fd 70%, #8855ff 100%);
+  background-size: 200% 100%;
+  animation: barShimmer 4.5s ease-in-out infinite;
+  box-shadow: 0 0 22px rgba(136, 85, 255, 0.45);
 }

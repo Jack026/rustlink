@@ -187,9 +187,11 @@ export function ProductShowcase() {
                         transition={{ duration: 0.2 }}
                         className="space-y-4"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-sm font-semibold text-white">Batch Queue (3 items)</h3>
-                          <span className="text-xs text-[#a78bfa]">Single batch approval</span>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/30 bg-[#22c55e]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#86efac]">
+                            4-Stream TLS 1.3 · BLAKE3 OK
+                          </span>
                         </div>
                         <div className="rounded-xl border border-white/[0.08] bg-[#141122] p-4">
                           <div className="flex items-center justify-between text-xs text-white/85">

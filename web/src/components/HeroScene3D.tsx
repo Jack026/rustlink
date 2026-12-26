@@ -466,6 +466,39 @@ class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   }
 }
 
+function TelemetryPills({ showOrbitHint }: { showOrbitHint: boolean }) {
+  return (
+    <>
+      {/* Top-left Security Pill */}
+      <div className="pointer-events-none absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-20 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0a0814]/88 px-3 py-1.5 text-[11px] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+        <span className="h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" />
+        <span className="font-mono font-semibold text-white">TLS 1.3</span>
+        <span className="hidden sm:inline text-[#b8b0d6]">AES-128-GCM · Pinned</span>
+      </div>
+
+      {/* Bottom Bar: optional orbit hint + BLAKE3 peak badge */}
+      <div className="pointer-events-none absolute bottom-3.5 left-3.5 right-3.5 sm:bottom-4 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        {showOrbitHint ? (
+          <span className="hidden sm:inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/55 px-3 py-1.5 font-medium text-white/75 backdrop-blur-md">
+            Move cursor to orbit · 3D preview
+          </span>
+        ) : (
+          <span />
+        )}
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-[#22c55e]/35 bg-[#0c1714]/85 px-3 py-1.5 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#22c55e]/20 text-[10px] font-bold text-[#4ade80]">
+            ✓
+          </span>
+          <span className="font-mono font-semibold text-white">BLAKE3 Verified</span>
+          <span className="hidden sm:inline font-mono text-[#86efac] tabular-nums">
+            748.5 MiB/s loopback
+          </span>
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function HeroScene3D() {
   const [canWebGL, setCanWebGL] = useState(true);
 
@@ -485,12 +518,17 @@ export function HeroScene3D() {
   }, []);
 
   const fallback = (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-[#0d0b19]">
+    <div className="relative h-[340px] sm:h-[430px] lg:h-[510px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0d0b19] shadow-[0_30px_100px_rgba(0,0,0,0.6),0_0_80px_rgba(136,85,255,0.14)]">
       <img
         src="./hero-devices.png"
-        alt="RustLink connecting a Windows laptop and Android smartphone"
+        alt="RustLink connecting a Windows laptop and Android smartphone over glowing violet peer-to-peer transfer arcs"
         className="h-full w-full object-cover"
       />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080810]/60 via-transparent to-[#080810]/25"
+      />
+      <TelemetryPills showOrbitHint={false} />
     </div>
   );
 
@@ -505,26 +543,20 @@ export function HeroScene3D() {
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 left-1/2 h-64 w-[520px] -translate-x-1/2 rounded-full bg-[#8855FF]/20 blur-[90px]"
         />
-        <Suspense fallback={fallback}>
-          <Canvas
-            dpr={[1, 2]}
-            camera={{ position: [0, 0.4, 7.1], fov: 36 }}
-            gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-            role="img"
-            aria-label="Interactive 3D visualization of RustLink transferring floating documents, photos, videos, and folders between a Windows laptop and an Android smartphone"
-          >
-            <SceneContent />
-          </Canvas>
-        </Suspense>
-        <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-white/75">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3 py-1 backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" />
-            Move cursor to orbit · Real-time 3D preview
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8855FF]/35 bg-[#15102b]/80 px-3 py-1 text-[#d8cbff] backdrop-blur-md">
-            Windows ↔ Android
-          </span>
+        <div className="relative z-0 h-full w-full">
+          <Suspense fallback={fallback}>
+            <Canvas
+              dpr={[1, 2]}
+              camera={{ position: [0, 0.4, 7.1], fov: 36 }}
+              gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+              role="img"
+              aria-label="Interactive 3D visualization of RustLink transferring floating documents, photos, videos, and folders between a Windows laptop and an Android smartphone"
+            >
+              <SceneContent />
+            </Canvas>
+          </Suspense>
         </div>
+        <TelemetryPills showOrbitHint />
       </div>
     </SceneBoundary>
   );

@@ -21,7 +21,21 @@ export function Footer() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-6 text-sm text-[#a8a1c7]">
+          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-[#a8a1c7]">
+            <a href="#speed" className="hover:text-white">
+              Speed
+            </a>
+            <a href="#security" className="hover:text-white">
+              Security
+            </a>
+            <a
+              href={SITE_CONFIG.benchmarksUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              Benchmarks
+            </a>
             <a
               href={SITE_CONFIG.repoUrl}
               target="_blank"
@@ -68,7 +82,9 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-white/[0.06] pt-6 text-xs text-[#736c92]">
           <span>Licensed under {SITE_CONFIG.license}. Built with Rust.</span>
-          <span>No cloud · No accounts · No ads · No telemetry.</span>
+          <span className="font-mono">
+            748.5 MiB/s loopback · TLS 1.3 + BLAKE3 · Zero telemetry
+          </span>
         </div>
       </div>
     </footer>

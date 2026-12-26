@@ -5,7 +5,7 @@
  */
 export const SITE_CONFIG = {
   brand: 'RustLink',
-  tagline: 'Share. Transfer. Connect.',
+  tagline: 'Blazing fast. Zero-trust secure.',
   version: 'v0.6.0',
   releaseTag: 'v0.6.0',
   license: 'MIT OR Apache-2.0',
@@ -15,6 +15,10 @@ export const SITE_CONFIG = {
   releasesUrl: 'https://github.com/Jack026/rustlink/releases/latest',
   issuesUrl: 'https://github.com/Jack026/rustlink/issues',
   discussionsUrl: 'https://github.com/Jack026/rustlink/discussions',
+  benchmarksUrl: 'https://github.com/Jack026/rustlink/blob/main/BENCHMARKS.md',
+  securityUrl: 'https://github.com/Jack026/rustlink/blob/main/SECURITY.md',
+  knownLimitationsUrl: 'https://github.com/Jack026/rustlink/blob/main/KNOWN_LIMITATIONS.md',
+  advisoriesUrl: 'https://github.com/Jack026/rustlink/security/advisories/new',
   buyMeACoffeeUrl: 'https://buymeacoffee.com/SouravJSDev',
   contactEmail: 'souravjyotisahariah@gmail.com',
 

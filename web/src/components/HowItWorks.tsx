@@ -5,21 +5,24 @@ import { useState } from 'react';
 const STEPS = [
   {
     num: 'STEP 01',
-    title: 'Connect your devices',
-    desc: 'Open RustLink on Windows and Android on the same Wi-Fi or hotspot. Pair using discovery, QR code, or the pairing link/code.',
+    title: 'Open RustLink',
+    desc: 'Launch the portable Windows app (no admin) and the 45.5 KB Android app — or toggle Browser Share for any phone camera without installing an app.',
     icon: Wifi,
+    tags: ['Windows x64', 'Android 10+'],
   },
   {
     num: 'STEP 02',
-    title: 'Select your files',
-    desc: 'Choose multiple files or nested folders, or simply drag and drop them directly into RustLink.',
+    title: 'Pair in 1 Second',
+    desc: 'Auto-discover your PC on Wi-Fi with unified RLD1? discovery, scan the QR code, or paste the 32-character pairing code.',
     icon: FileUp,
+    tags: ['UDP 45318', 'TLS 45319', 'TCP 45317'],
   },
   {
     num: 'STEP 03',
-    title: 'Transfer and enjoy',
-    desc: 'Approve the batch once, follow live transfer progress, and open your verified files on the receiving device.',
+    title: 'Drop & Blast',
+    desc: 'Drop multi-file selections or nested folders. Confirm once per batch when auto-accept is off and watch green verified checkmarks lock in.',
     icon: CheckCircle2,
+    tags: ['4× Striped', 'KeepBoth Safe', 'BLAKE3 OK'],
   },
 ];
 
@@ -123,6 +126,23 @@ export function HowItWorks() {
                 </div>
                 <h3 className="mt-4 text-lg font-bold text-white">{step.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#a8a1c7]">{step.desc}</p>
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {step.tags.map((tag) => {
+                    const greenTag = tag === 'KeepBoth Safe' || tag === 'BLAKE3 OK';
+                    return (
+                      <span
+                        key={tag}
+                        className={`rounded-lg border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                          greenTag
+                            ? 'border-[#22c55e]/30 bg-[#22c55e]/10 text-[#86efac]'
+                            : 'border-white/[0.08] bg-white/[0.04] text-[#c4b5fd]'
+                        }`}
+                      >
+                        {tag}
+                      </span>
+                    );
+                  })}
+                </div>
               </motion.button>
             );
           })}
