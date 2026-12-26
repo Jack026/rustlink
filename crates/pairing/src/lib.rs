@@ -322,9 +322,9 @@ impl QrMatrix {
         })?;
         let raw_w = code.width();
         let quiet = 2usize;
-        let width = raw_w
-            .checked_add(quiet.saturating_mul(2))
-            .ok_or_else(|| RustLinkError::new(ErrorCode::ArithmeticOverflow, "QR width overflow"))?;
+        let width = raw_w.checked_add(quiet.saturating_mul(2)).ok_or_else(|| {
+            RustLinkError::new(ErrorCode::ArithmeticOverflow, "QR width overflow")
+        })?;
         let total = width
             .checked_mul(width)
             .ok_or_else(|| RustLinkError::new(ErrorCode::ArithmeticOverflow, "QR area overflow"))?;

@@ -7,12 +7,9 @@ on:
     branches: [main]
 
 jobs:
-  check-and-test:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
+  rust-windows:
+    name: Rust (Windows)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -20,9 +17,40 @@ jobs:
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Clippy
+      - name: Clippy (full workspace)
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
+      - name: Test (full workspace)
         run: cargo test --workspace
       - name: CLI self-check
         run: cargo run -p rustlink-cli -- self-check
+
+  rust-linux:
+    name: Rust (Linux core crates + CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy (cross-platform crates + CLI)
+        run: cargo clippy --workspace --exclude rustlink-windows --all-targets -- -D warnings
+      - name: Test (cross-platform crates + CLI)
+        run: cargo test --workspace --exclude rustlink-windows
+      - name: CLI self-check
+        run: cargo run -p rustlink-cli -- self-check
+
+  web-build:
+    name: Website (web/)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build

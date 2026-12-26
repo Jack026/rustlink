@@ -232,47 +232,51 @@ fn render_page(token: &str, pc_name: &str, files: &[(String, u64)], downloads_di
     format!(
         r#"<!doctype html><html lang='en'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Quick Share &middot; RustLink</title>
+<title>RustLink &middot; Offline Share</title>
 <style>
-*{{box-sizing:border-box}}body{{margin:0;padding:20px 16px 36px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#f8fafc}}
+*{{box-sizing:border-box}}body{{margin:0;padding:22px 16px 40px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(circle at 50% 0%,#1f1645 0%,#09080f 55%);color:#f6f4ff;min-height:100vh}}
 .wrap{{max-width:480px;margin:0 auto}}
-.hero{{text-align:center;padding:12px 0 18px}}
-.ring{{width:82px;height:82px;border-radius:50%;margin:0 auto 12px;background:#1e3a5f;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#7dd3fc;box-shadow:0 0 0 10px rgba(56,189,248,.12),0 0 0 22px rgba(56,189,248,.05);animation:pulse 2.2s infinite}}
-@keyframes pulse{{0%,100%{{box-shadow:0 0 0 8px rgba(56,189,248,.16),0 0 0 18px rgba(56,189,248,.06)}}50%{{box-shadow:0 0 0 14px rgba(56,189,248,.08),0 0 0 28px rgba(56,189,248,.02)}}}}
-h1{{margin:0;font-size:21px;font-weight:700}}.sub{{color:#94a3b8;font-size:13px;margin:4px 0 0}}
-.dot{{display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;margin-right:6px}}
-.card{{background:#1e293b;border-radius:22px;padding:18px;margin-bottom:14px;border:1px solid rgba(148,163,184,.14)}}
-.drop{{display:block;border:2px dashed #38bdf8;border-radius:18px;padding:20px 14px;text-align:center;cursor:pointer;background:rgba(56,189,248,.06);transition:.15s}}
-.drop.over{{background:rgba(56,189,248,.18);border-color:#7dd3fc}}
-.drop b{{display:block;font-size:16px;margin-top:6px}}.drop small{{color:#94a3b8;font-size:12px}}
+.hero{{text-align:center;padding:8px 0 18px}}
+.logo-ring{{width:78px;height:78px;border-radius:24px;margin:0 auto 12px;background:#151128;border:1px solid #392e66;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 8px rgba(109,74,255,.14),0 0 32px rgba(109,74,255,.32);animation:pulse 2.6s infinite}}
+@keyframes pulse{{0%,100%{{box-shadow:0 0 0 7px rgba(109,74,255,.16),0 0 26px rgba(109,74,255,.28)}}50%{{box-shadow:0 0 0 14px rgba(109,74,255,.06),0 0 40px rgba(139,92,246,.38)}}}}
+.word{{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a78bfa;margin-bottom:4px}}
+h1{{margin:0;font-size:22px;font-weight:700}}.sub{{color:#a098c0;font-size:13px;margin:5px 0 0}}
+.dot{{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 8px rgba(34,197,94,.7)}}
+.card{{background:#12101c;border-radius:22px;padding:18px;margin-bottom:14px;border:1px solid #2c2544;box-shadow:0 12px 32px rgba(0,0,0,.35)}}
+.drop{{display:block;border:1.5px dashed #6d4aff;border-radius:18px;padding:22px 14px;text-align:center;cursor:pointer;background:rgba(109,74,255,.07);transition:.15s}}
+.drop.over{{background:rgba(109,74,255,.2);border-color:#a78bfa}}
+.drop b{{display:block;font-size:16px;margin-top:8px;color:#f6f4ff}}.drop small{{color:#a098c0;font-size:12px}}
+.up-ic{{width:48px;height:48px;border-radius:50%;margin:0 auto;background:linear-gradient(135deg,#7c5cff,#5534e6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;box-shadow:0 6px 18px rgba(109,74,255,.45)}}
 input[type=file]{{display:none}}
-.btn{{display:inline-block;width:100%;border:0;border-radius:999px;padding:12px 16px;font-size:14px;font-weight:700;cursor:pointer;background:#38bdf8;color:#082f49;margin-top:10px;text-align:center;text-decoration:none}}
-.btn.sec{{background:#334155;color:#f1f5f9}}.btn.warn{{background:#ef4444;color:#fff}}.btn:disabled{{opacity:.5;cursor:not-allowed}}
+.btn{{display:inline-block;width:100%;border:0;border-radius:14px;padding:12px 16px;font-size:14px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#7c5cff,#5b38ee);color:#fff;margin-top:10px;text-align:center;text-decoration:none;transition:.15s}}
+.btn:hover{{filter:brightness(1.08)}}
+.btn.sec{{background:#1d1831;color:#e9e5ff;border:1px solid #2f284c}}.btn.warn{{background:#dc2626;color:#fff}}.btn:disabled{{opacity:.5;cursor:not-allowed}}
 .row{{display:flex;gap:8px}}.row .btn{{flex:1}}
-.qsum{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:13px;color:#cbd5e1}}
-.dlall{{width:auto;margin-top:0;padding:8px 14px;font-size:13px;background:#10b981;color:#042f2e}}
-.frow{{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#0f172a;color:#f8fafc;text-decoration:none;margin-top:8px}}
-.fi{{font-size:20px}}.fn{{flex:1;min-width:0}}.fn b{{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.fn small{{color:#94a3b8;font-size:12px}}
-.dl{{background:#10b981;color:#042f2e;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px}}
-.empty{{color:#94a3b8;font-size:13px;padding:6px 0}}
-h2{{margin:0 0 8px;font-size:15px;color:#cbd5e1;font-weight:600}}
-textarea{{width:100%;border-radius:14px;border:1px solid #334155;background:#0f172a;color:#f8fafc;padding:11px;font-size:14px;resize:vertical}}
-progress{{width:100%;height:8px;margin-top:8px;accent-color:#34d399;display:none}}
-#msg{{text-align:center;font-size:13px;color:#34d399;margin-top:8px;min-height:18px}}
-.uitem{{font-size:12px;color:#cbd5e1;display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(148,163,184,.12)}}
+.qsum{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:13px;color:#c9c3e6}}
+.dlall{{width:auto;margin-top:0;padding:8px 14px;font-size:13px;background:#22c55e;color:#052e16}}
+.frow{{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#1a1628;border:1px solid #282240;color:#f6f4ff;text-decoration:none;margin-top:8px}}
+.fi{{font-size:20px}}.fn{{flex:1;min-width:0}}.fn b{{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.fn small{{color:#a098c0;font-size:12px}}
+.dl{{background:#22c55e;color:#052e16;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px}}
+.empty{{color:#a098c0;font-size:13px;padding:6px 0}}
+h2{{margin:0 0 8px;font-size:15px;color:#e9e5ff;font-weight:600}}
+textarea{{width:100%;border-radius:14px;border:1px solid #2c2544;background:#0e0c18;color:#f6f4ff;padding:11px;font-size:14px;resize:vertical}}
+progress{{width:100%;height:8px;margin-top:8px;accent-color:#7c5cff;display:none}}
+#msg{{text-align:center;font-size:13px;color:#22c55e;margin-top:8px;min-height:18px}}
+.uitem{{font-size:12px;color:#c9c3e6;display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(167,139,250,.12)}}
 .uitem span:first-child{{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 #ulist{{max-height:140px;overflow-y:auto;margin-top:8px}}
-.foot{{text-align:center;color:#64748b;font-size:11px;margin-top:10px}}
+.foot{{text-align:center;color:#787098;font-size:11px;margin-top:12px}}
 </style></head><body><div class='wrap'>
 <div class='hero'>
-<div class='ring'>{initial}</div>
+<div class='logo-ring'><svg width='44' height='44' viewBox='0 0 108 108' fill='none' aria-label='{initial}'><path d='M29 24 L68 24 C80 24 85 32 82 43 C79 51 73 57 63 59 L79 84 L61 84 L48 61 L41 61 L35 84 L20 84 L26 60 L37 60 L40 48 L59 48 C64 48 67 45 68 41 C68.5 38 66 36 61 36 L40 36 L43 24 Z' fill='#8b6cff'/><path d='M22 46 L46 46 L42 54 L20 54 Z' fill='#c4b5fd'/></svg></div>
+<div class='word'>RustLink</div>
 <h1>{}</h1>
-<p class='sub'><span class='dot'></span>Ready on Wi-Fi &middot; Instant offline share</p>
+<p class='sub'><span class='dot'></span>Connected on Wi-Fi &middot; Local &amp; private</p>
 </div>
 <div class='card'>
 <div id='dz' class='drop' onclick="document.getElementById('f').click()">
-<span style='font-size:30px'>&#128228;</span>
-<b>Drop files/folders or tap to send</b>
+<div class='up-ic'>&#8593;</div>
+<b>Drag &amp; drop files or tap to send</b>
 <small>Single approval per batch &middot; Nested folders preserved</small>
 </div>
 <div class='row'>
@@ -1360,6 +1364,7 @@ mod tests {
             auto_accept_paired: auto_accept,
             dark_mode: true,
             show_settings: false,
+            active_tab: NavTab::Home,
             status_line: String::new(),
             pin: "000000".to_owned(),
             phone_port: phone::DEFAULT_PHONE_PORT,

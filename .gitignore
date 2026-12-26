@@ -3,6 +3,7 @@
 *.pdb
 *.apk
 *.aab
+*.idsig
 *.keystore
 *.jks
 *.pfx
@@ -14,5 +15,11 @@ local.properties
 apps/android/gradle-project/.gradle/
 apps/android/gradle-project/build/
 apps/android/gradle-project/app/build/
+apps/android/apk-project/build/
+web/node_modules/
+web/dist/
+Received/
 logs/
 *.log
+.DS_Store
+Thumbs.db

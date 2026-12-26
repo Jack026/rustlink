@@ -329,7 +329,9 @@ pub fn pick_file_dialog() -> Option<PathBuf> {
 pub fn pick_files_dialog() -> Vec<PathBuf> {
     let mut file_buf = vec![0u16; 32768];
     let filter: Vec<u16> = "All Files (*.*)\0*.*\0\0".encode_utf16().collect();
-    let title: Vec<u16> = "RustLink — Choose Files to Share\0".encode_utf16().collect();
+    let title: Vec<u16> = "RustLink — Choose Files to Share\0"
+        .encode_utf16()
+        .collect();
     // SAFETY: `OPENFILENAMEW` is zero-initialized with live slice pointers valid throughout call.
     unsafe {
         let mut ofn: OPENFILENAMEW = core::mem::zeroed();
@@ -338,8 +340,11 @@ pub fn pick_files_dialog() -> Vec<PathBuf> {
         ofn.lpstrFile = file_buf.as_mut_ptr();
         ofn.nMaxFile = u32::try_from(file_buf.len()).unwrap_or(0);
         ofn.lpstrTitle = title.as_ptr();
-        ofn.Flags =
-            OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        ofn.Flags = OFN_ALLOWMULTISELECT
+            | OFN_EXPLORER
+            | OFN_FILEMUSTEXIST
+            | OFN_PATHMUSTEXIST
+            | OFN_NOCHANGEDIR;
         if GetOpenFileNameW(&mut ofn) == 0 {
             return Vec::new();
         }

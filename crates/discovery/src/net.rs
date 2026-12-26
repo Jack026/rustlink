@@ -168,7 +168,11 @@ impl WireBeacon {
         }
     }
 
-    fn into_discovery_beacon(self, src_ip: IpAddr, source: DiscoverySource) -> Option<DiscoveryBeacon> {
+    fn into_discovery_beacon(
+        self,
+        src_ip: IpAddr,
+        source: DiscoverySource,
+    ) -> Option<DiscoveryBeacon> {
         let version = ProtocolVersion {
             major: self.v_maj,
             minor: self.v_min,
@@ -307,22 +311,19 @@ impl MdnsService {
         );
         props.insert("cap".to_owned(), capabilities.0.to_string());
 
-        let svc = mdns_sd::ServiceInfo::new(
-            MDNS_SERVICE_TYPE,
-            &instance,
-            &host,
-            "",
-            listen_port,
-            props,
-        )
-        .map_err(|e| {
-            RustLinkError::new(ErrorCode::MdnsUnavailable, format!("mDNS info error: {e}"))
-        })?
-        .enable_addr_auto();
+        let svc =
+            mdns_sd::ServiceInfo::new(MDNS_SERVICE_TYPE, &instance, &host, "", listen_port, props)
+                .map_err(|e| {
+                    RustLinkError::new(ErrorCode::MdnsUnavailable, format!("mDNS info error: {e}"))
+                })?
+                .enable_addr_auto();
 
         let fullname = svc.get_fullname().to_owned();
         daemon.register(svc).map_err(|e| {
-            RustLinkError::new(ErrorCode::MdnsUnavailable, format!("mDNS register error: {e}"))
+            RustLinkError::new(
+                ErrorCode::MdnsUnavailable,
+                format!("mDNS register error: {e}"),
+            )
         })?;
         Ok(Self { daemon, fullname })
     }
@@ -334,7 +335,10 @@ impl MdnsService {
         timeout: Duration,
     ) -> RustLinkResult<Vec<DiscoveryBeacon>> {
         let rx = self.daemon.browse(MDNS_SERVICE_TYPE).map_err(|e| {
-            RustLinkError::new(ErrorCode::MdnsUnavailable, format!("mDNS browse error: {e}"))
+            RustLinkError::new(
+                ErrorCode::MdnsUnavailable,
+                format!("mDNS browse error: {e}"),
+            )
         })?;
         let deadline = std::time::Instant::now()
             .checked_add(timeout)

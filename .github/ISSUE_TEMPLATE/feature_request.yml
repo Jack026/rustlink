@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest an improvement or new capability for RustLink
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What workflow is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you'd like this to work while staying offline-first and privacy-respecting.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Windows Desktop App
+        - Android App
+        - Transfer Protocol / Performance
+        - Discovery / Pairing / Hotspot
+        - Clipboard Sync
+        - CLI
+        - Website / Docs

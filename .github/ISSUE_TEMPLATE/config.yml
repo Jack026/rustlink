@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/Jack026/rustlink/security/advisories/new
+    about: Please report security issues privately rather than in a public issue.
+  - name: Questions & Discussions
+    url: https://github.com/Jack026/rustlink/discussions
+    about: Ask questions, share hotspot tips, or discuss ideas.

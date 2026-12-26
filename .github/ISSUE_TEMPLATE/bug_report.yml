@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible problem in RustLink (Windows, Android, CLI, or Website)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please do **not** paste private keys, pairing tokens, passwords, or clipboard contents.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Windows Desktop App
+        - Android App (APK)
+        - Browser Share (No App)
+        - CLI (`rustlink-cli`)
+        - Website (`web/`)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RustLink version
+      placeholder: v0.6.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS & network environment
+      placeholder: Windows 11 x64 + Android 14 (same home Wi-Fi / hotspot)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open RustLink on Windows...
+        2. Tap...
+        3. Observed...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted diagnostics / error details (optional)
+      render: text

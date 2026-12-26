@@ -8,7 +8,9 @@ use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair as RingKeyPair, UnparsedPublicKey, ED25519};
 use rustlink_core::{DeviceId, ErrorCode, RustLinkError, RustLinkResult};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider as RustlsCryptoProvider};
+use rustls::crypto::{
+    verify_tls12_signature, verify_tls13_signature, CryptoProvider as RustlsCryptoProvider,
+};
 use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::{DigitallySignedStruct, Error as TlsError, SignatureScheme};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
@@ -38,9 +40,9 @@ pub fn extract_ed25519_pubkey_from_cert_der(cert_der: &[u8]) -> RustLinkResult<[
                 "peer certificate does not carry an Ed25519 public key",
             )
         })?;
-    let key_start = pos.checked_add(ED25519_SPKI_PREFIX.len()).ok_or_else(|| {
-        RustLinkError::new(ErrorCode::ArithmeticOverflow, "spki offset overflow")
-    })?;
+    let key_start = pos
+        .checked_add(ED25519_SPKI_PREFIX.len())
+        .ok_or_else(|| RustLinkError::new(ErrorCode::ArithmeticOverflow, "spki offset overflow"))?;
     let key_end = key_start.checked_add(32).ok_or_else(|| {
         RustLinkError::new(ErrorCode::ArithmeticOverflow, "spki end offset overflow")
     })?;
@@ -201,7 +203,10 @@ impl DeviceIdentity {
         let mut params = CertificateParams::new(vec!["rustlink.local".to_owned()])
             .map_err(|e| RustLinkError::new(ErrorCode::InvalidConfig, e.to_string()))?;
         let mut dn = DistinguishedName::new();
-        dn.push(DnType::CommonName, format!("rustlink-{}", device_id.short_hex()));
+        dn.push(
+            DnType::CommonName,
+            format!("rustlink-{}", device_id.short_hex()),
+        );
         params.distinguished_name = dn;
         let cert = params.self_signed(&rc_kp).map_err(|e| {
             RustLinkError::new(
@@ -303,9 +308,9 @@ impl DeviceIdentity {
 
 impl CryptoProvider for DeviceIdentity {
     fn fill_csprng(&self, out: &mut [u8]) -> RustLinkResult<()> {
-        self.rng.fill(out).map_err(|_| {
-            RustLinkError::new(ErrorCode::IoError, "OS CSPRNG fill failed")
-        })
+        self.rng
+            .fill(out)
+            .map_err(|_| RustLinkError::new(ErrorCode::IoError, "OS CSPRNG fill failed"))
     }
 
     fn local_device_id(&self) -> DeviceId {
@@ -383,8 +388,9 @@ struct RustLinkCertVerifier {
 
 impl RustLinkCertVerifier {
     fn check_end_entity(&self, cert: &CertificateDer<'_>) -> Result<(), TlsError> {
-        let peer_id = device_id_from_cert_der(cert.as_ref())
-            .map_err(|_| TlsError::General("peer certificate missing supported Ed25519/P-256 key".to_owned()))?;
+        let peer_id = device_id_from_cert_der(cert.as_ref()).map_err(|_| {
+            TlsError::General("peer certificate missing supported Ed25519/P-256 key".to_owned())
+        })?;
         if !self.policy.permits(&peer_id) {
             return Err(TlsError::General(
                 "peer DeviceId fingerprint rejected by pin policy".to_owned(),
@@ -509,7 +515,8 @@ mod tests {
         let sig = id.sign_identity(msg)?;
         verify_ed25519_signature(&extracted, msg, &sig)?;
 
-        let _client = id.build_tls_client_config(Arc::new(PeerPinPolicy::Exact(id.local_device_id())))?;
+        let _client =
+            id.build_tls_client_config(Arc::new(PeerPinPolicy::Exact(id.local_device_id())))?;
         let _server = id.build_tls_server_config(Arc::new(PeerPinPolicy::InteractivePairing))?;
         Ok(())
     }
@@ -519,7 +526,10 @@ mod tests {
         let a = DeviceId::from_bytes([1u8; 32]);
         let b = DeviceId::from_bytes([2u8; 32]);
         let n = [9u8; 16];
-        assert_eq!(pairing_sas_digest(&a, &b, &n), pairing_sas_digest(&b, &a, &n));
+        assert_eq!(
+            pairing_sas_digest(&a, &b, &n),
+            pairing_sas_digest(&b, &a, &n)
+        );
         Ok(())
     }
 }

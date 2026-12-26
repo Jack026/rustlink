@@ -14,21 +14,21 @@
 | Test | Result |
 | --- | --- |
 | `cargo test --workspace` | **66 passed, 0 failed, 1 ignored** (zero errors, zero warnings) |
-| `cargo test -p rustlink-windows phone::tests::android_interop -- --ignored` (`RLP2` + `RLP3` + multi-file batch + `16 MiB` Java→Rust) | **PASS** (`3.40 s`; `16 MiB` debug `708 ms` / `22.6 MiB/s`) |
+| `cargo test -p rustlink-windows phone::tests::android_interop -- --ignored` (`RLP2` + `RLP3` + multi-file batch + `16 MiB` Java→Rust) | **PASS** (`3.63 s`; `16 MiB` debug `448 ms` / `35.7 MiB/s`) |
 | `dist\rustlink-cli.exe bench-loopback --mb 256` (incompressible disk→disk, BLAKE3 OK) | **PASS** — QUIC **`192.0 MiB/s`**, TCP 1-Stream **`737.8 MiB/s`**, TCP 4-Stream **`703.3 MiB/s`** |
 | Cross-process CLI E2E (`45437`) | **PASS** — `QUIC=True \| TCP-TLS-KeepBoth=True \| 4-Stream-Striped-12MiB=True \| MultiFile-Folder-Batch=True` (exact SHA-256 on all files & nested folders `Trip/day1/note.txt`, `Trip/day2/info.txt`) |
-| Live `dist\rustlink-windows.exe` launch & RAM | **PASS** — `ALIVE=True`, `TITLE='RustLink'`, **`23.0 MB`** WorkingSet RAM, TCP `45317,45319`, UDP `5353,45317,45318`, Browser Share **OFF** (`45320` closed) |
-| Live TCP reachability after non-TLS probes | **PASS (5/5)**: `127.0.0.1:45319`, `127.0.0.1:45317`, `192.168.31.182:45319`, `192.168.31.182:45317` (twice) |
+| Live `dist\rustlink-windows.exe` launch & RAM (redesigned obsidian-violet sidebar UI) | **PASS** — `ALIVE=True`, `TITLE='RustLink'`, **`20.09 MB`** WorkingSet RAM, TCP `45317,45319`, UDP `45317,45318`, Browser Share **OFF** (`45320` closed) |
 | Live UDP `RLD1?` discovery responder (`127.0.0.1:45318`) | **PASS** — `{"v":1,"name":"SOURAVJS","ip":"192.168.31.182","port":45319,"kind":"windows"}` |
 | Static offline & security audit | **PASS** — `auto_accept_paired: false`, `web_share: None`, `android:usesCleartextTraffic="false"`, zero remote URLs/fonts/CDNs/telemetry |
-| `dist\rustlink-android.apk` (`io.rustlink.app` `v0.6.0`, `versionCode=7`, API 29–34) | **PASS** — `aapt2 dump badging` & `apksigner verify --print-certs` OK (`45,533` bytes) |
-| `dist\rustlink-windows-installer.exe` | **PASS** — built cleanly with `iexpress.exe` (`3,985,408` bytes) |
+| `dist\rustlink-android.apk` (`io.rustlink.app` `v0.6.0`, `versionCode=7`, API 29–34, purple **R** icon & UI) | **PASS** — `aapt2 dump badging` & `apksigner verify` OK (`45,533` bytes) |
+| `dist\rustlink-windows-installer.exe` | **PASS** — built cleanly with `iexpress.exe` (`3,989,504` bytes) |
+| SaaS Website (`website/index.html`) | **PASS** (Evaluator Round 1: `PASS` — zero external requests, zero console errors, 375–1440px responsive, linked to `https://github.com/Jack026/rustlink`) |
 
 ## Checksums (`dist/SHA256SUMS.txt`)
-- `rustlink-windows.exe` (`5,455,872` bytes): `ebedca67b2a32ebdeebe29774e7a9b41fc8e1b61faaaff79cb7d69153de6c034`
-- `rustlink-windows-installer.exe` (`3,985,408` bytes): `7c90c0dcd35f1de7a200790b5d51e9937c437d5be3305d0c7f3d3d923fdda435`
+- `rustlink-windows.exe` (`5,469,184` bytes): `95016b8e5e755e7a40a58e29c0ef2230940877112914b544bcdfd4a79e36c8dd`
+- `rustlink-windows-installer.exe` (`3,989,504` bytes): `f22abae6d9b1b644da6516b062c5651192d182fbfae0129176b035f1f772334d`
 - `rustlink-cli.exe` (`5,469,184` bytes): `a80bc6747bd5a568d5c96bf6fffa51510564a10106daf176d72913bc07378577`
-- `rustlink-android.apk` (`45,533` bytes): `8f8de6553e75af597d7006a49d554ddb1ef0a7adb2848d9d362aced02637b1be`
+- `rustlink-android.apk` (`45,533` bytes): `0eadd3836f54e36b3a4bbacc72122294a59471623304aa39f5d6f63908be198e`
 
 ## Not Yet Run / Honest Limitations
 - **Physical Android phone hardware testing** (`adb devices` showed 0 attached devices); real phone-to-PC Wi-Fi batch transfers and live phone-browser camera scanning of ZIP64 "Download All" have not been executed on a physical phone.

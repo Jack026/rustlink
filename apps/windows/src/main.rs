@@ -51,12 +51,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
     CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect,
-    InvalidateRect, RoundRect, SelectObject, SetBkMode, SetTextColor, StretchDIBits, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_RIGHT,
+    InvalidateRect, Polygon, RoundRect, SelectObject, SetBkMode, SetTextColor, StretchDIBits,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT,
     DT_SINGLELINE, DT_VCENTER, HDC, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -73,9 +73,12 @@ const WM_APP_REFRESH: u32 = WM_USER + 77;
 const TIMER_RADAR: usize = 1;
 const TIMER_DISCOVER: usize = 2;
 const WM_DROPFILES_MSG: u32 = 0x0233;
-const WIN_W: i32 = 960;
-const WIN_H: i32 = 660;
+const WIN_W: i32 = 1040;
+const WIN_H: i32 = 680;
+const SIDEBAR_W: i32 = 176;
 const CLEARTYPE_Q: u32 = 5;
+const GITHUB_URL: &str = "https://github.com/Jack026/rustlink";
+const APP_VERSION_LABEL: &str = "v0.6.0";
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
@@ -84,10 +87,12 @@ const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
 #[derive(Clone, Copy)]
 struct Palette {
     bg: COLORREF,
+    sidebar: COLORREF,
     surface: COLORREF,
     surface_alt: COLORREF,
     border: COLORREF,
     accent: COLORREF,
+    accent_bright: COLORREF,
     accent_soft: COLORREF,
     accent_text: COLORREF,
     mint: COLORREF,
@@ -96,33 +101,46 @@ struct Palette {
     drop_bg: COLORREF,
 }
 
+// Obsidian-violet studio palette matching the RustLink reference brand system.
 const DARK: Palette = Palette {
-    bg: rgb(11, 18, 32),
-    surface: rgb(20, 30, 48),
-    surface_alt: rgb(29, 43, 66),
-    border: rgb(42, 60, 88),
-    accent: rgb(56, 189, 248),
-    accent_soft: rgb(18, 50, 74),
-    accent_text: rgb(7, 36, 52),
-    mint: rgb(52, 211, 153),
-    text: rgb(245, 249, 255),
-    muted: rgb(148, 163, 184),
-    drop_bg: rgb(15, 36, 56),
+    bg: rgb(9, 8, 15),
+    sidebar: rgb(14, 12, 24),
+    surface: rgb(20, 17, 34),
+    surface_alt: rgb(29, 24, 49),
+    border: rgb(44, 37, 68),
+    accent: rgb(109, 74, 255),
+    accent_bright: rgb(167, 139, 250),
+    accent_soft: rgb(38, 28, 72),
+    accent_text: rgb(255, 255, 255),
+    mint: rgb(34, 197, 94),
+    text: rgb(246, 244, 255),
+    muted: rgb(160, 152, 192),
+    drop_bg: rgb(17, 14, 29),
 };
 
 const LIGHT: Palette = Palette {
-    bg: rgb(241, 245, 251),
+    bg: rgb(245, 243, 255),
     surface: rgb(255, 255, 255),
-    surface_alt: rgb(235, 241, 248),
-    border: rgb(213, 222, 234),
-    accent: rgb(37, 99, 235),
-    accent_soft: rgb(224, 237, 255),
+    sidebar: rgb(237, 233, 254),
+    surface_alt: rgb(241, 238, 253),
+    border: rgb(216, 208, 240),
+    accent: rgb(109, 74, 255),
+    accent_bright: rgb(124, 92, 255),
+    accent_soft: rgb(228, 221, 255),
     accent_text: rgb(255, 255, 255),
-    mint: rgb(16, 185, 129),
-    text: rgb(15, 23, 42),
-    muted: rgb(100, 116, 139),
-    drop_bg: rgb(236, 245, 255),
+    mint: rgb(22, 163, 74),
+    text: rgb(19, 15, 38),
+    muted: rgb(99, 90, 134),
+    drop_bg: rgb(249, 247, 255),
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NavTab {
+    Home,
+    Transfers,
+    Settings,
+    About,
+}
 
 #[derive(Clone)]
 struct HitZone {
@@ -132,8 +150,9 @@ struct HitZone {
 
 #[derive(Clone, PartialEq, Eq)]
 enum Action {
+    SelectTab(NavTab),
+    OpenGitHub,
     ToggleTheme,
-    ToggleSettings,
     PickFiles,
     PickFolder,
     ClearFiles,
@@ -218,6 +237,7 @@ struct SharedApp {
     auto_accept_paired: bool,
     dark_mode: bool,
     show_settings: bool,
+    active_tab: NavTab,
     status_line: String,
     pin: String,
     phone_port: u16,
@@ -1502,6 +1522,154 @@ fn pt_in_rect(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
 }
 
+/// Draws the sharp geometric RustLink purple lightning-arrow "R" brand logo via GDI polygons.
+#[allow(clippy::arithmetic_side_effects)]
+unsafe fn draw_brand_logo(
+    hdc: HDC,
+    x: i32,
+    y: i32,
+    size: i32,
+    primary: COLORREF,
+    highlight: COLORREF,
+) {
+    let sc = |v: i32| -> i32 { (v * size) / 108 };
+    let pts_r: [POINT; 14] = [
+        POINT {
+            x: x + sc(29),
+            y: y + sc(22),
+        },
+        POINT {
+            x: x + sc(70),
+            y: y + sc(22),
+        },
+        POINT {
+            x: x + sc(84),
+            y: y + sc(32),
+        },
+        POINT {
+            x: x + sc(81),
+            y: y + sc(48),
+        },
+        POINT {
+            x: x + sc(64),
+            y: y + sc(59),
+        },
+        POINT {
+            x: x + sc(81),
+            y: y + sc(86),
+        },
+        POINT {
+            x: x + sc(61),
+            y: y + sc(86),
+        },
+        POINT {
+            x: x + sc(48),
+            y: y + sc(61),
+        },
+        POINT {
+            x: x + sc(40),
+            y: y + sc(61),
+        },
+        POINT {
+            x: x + sc(34),
+            y: y + sc(86),
+        },
+        POINT {
+            x: x + sc(18),
+            y: y + sc(86),
+        },
+        POINT {
+            x: x + sc(25),
+            y: y + sc(58),
+        },
+        POINT {
+            x: x + sc(40),
+            y: y + sc(58),
+        },
+        POINT {
+            x: x + sc(43),
+            y: y + sc(22),
+        },
+    ];
+    let br = CreateSolidBrush(primary);
+    let pen = CreatePen(PS_SOLID, 1, primary);
+    let ob = SelectObject(hdc, br);
+    let op = SelectObject(hdc, pen);
+    let _ = Polygon(hdc, pts_r.as_ptr(), pts_r.len() as i32);
+    SelectObject(hdc, ob);
+    SelectObject(hdc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    // Cutout counter inside the R bowl (subtle highlight bar matching SVG).
+    let slash: [POINT; 4] = [
+        POINT {
+            x: x + sc(21),
+            y: y + sc(45),
+        },
+        POINT {
+            x: x + sc(64),
+            y: y + sc(45),
+        },
+        POINT {
+            x: x + sc(60),
+            y: y + sc(53),
+        },
+        POINT {
+            x: x + sc(19),
+            y: y + sc(53),
+        },
+    ];
+    let hb = CreateSolidBrush(highlight);
+    let hp = CreatePen(PS_SOLID, 1, highlight);
+    let ob2 = SelectObject(hdc, hb);
+    let op2 = SelectObject(hdc, hp);
+    let _ = Polygon(hdc, slash.as_ptr(), slash.len() as i32);
+    SelectObject(hdc, ob2);
+    SelectObject(hdc, op2);
+    DeleteObject(hb);
+    DeleteObject(hp);
+}
+
+/// Returns a crisp `(tag, bg_color)` file-type badge matching the reference visual design.
+fn file_badge_style(name: &str) -> (&'static str, COLORREF) {
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".jpg")
+        || lower.ends_with(".jpeg")
+        || lower.ends_with(".png")
+        || lower.ends_with(".webp")
+        || lower.ends_with(".gif")
+        || lower.ends_with(".bmp")
+    {
+        ("IMG", rgb(37, 99, 235))
+    } else if lower.ends_with(".zip")
+        || lower.ends_with(".7z")
+        || lower.ends_with(".rar")
+        || lower.ends_with(".tar")
+        || lower.ends_with(".gz")
+    {
+        ("ZIP", rgb(217, 119, 6))
+    } else if lower.ends_with(".mp3")
+        || lower.ends_with(".wav")
+        || lower.ends_with(".flac")
+        || lower.ends_with(".m4a")
+        || lower.ends_with(".ogg")
+    {
+        ("AUD", rgb(124, 58, 237))
+    } else if lower.ends_with(".mp4")
+        || lower.ends_with(".mkv")
+        || lower.ends_with(".mov")
+        || lower.ends_with(".webm")
+        || lower.ends_with(".avi")
+    {
+        ("VID", rgb(225, 29, 72))
+    } else if lower.ends_with(".pdf") {
+        ("PDF", rgb(220, 38, 38))
+    } else {
+        ("DOC", rgb(79, 70, 229))
+    }
+}
+
 #[allow(clippy::arithmetic_side_effects)]
 unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
     let mut ps: PAINTSTRUCT = core::mem::zeroed();
@@ -1517,7 +1685,7 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
 
     let (
         dark,
-        show_settings,
+        active_tab,
         alias,
         ip_str,
         status,
@@ -1555,7 +1723,11 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
                 .unwrap_or_else(|| "No Wi-Fi".to_owned());
             (
                 st.dark_mode,
-                st.show_settings,
+                if st.show_settings {
+                    NavTab::Settings
+                } else {
+                    st.active_tab
+                },
                 st.identity.alias().to_owned(),
                 ip,
                 st.status_line.clone(),
@@ -1598,67 +1770,152 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
     FillRect(hdc, &client, bg_br);
     DeleteObject(bg_br);
 
-    let f_brand = make_font(22, 700);
+    // Left Obsidian-Violet Sidebar matching the reference mockup
+    let sb_rc = RECT {
+        left: 0,
+        top: 0,
+        right: SIDEBAR_W,
+        bottom: ch,
+    };
+    let sb_br = CreateSolidBrush(pal.sidebar);
+    FillRect(hdc, &sb_rc, sb_br);
+    DeleteObject(sb_br);
+    let div_rc = RECT {
+        left: SIDEBAR_W,
+        top: 0,
+        right: SIDEBAR_W + 1,
+        bottom: ch,
+    };
+    let div_br = CreateSolidBrush(pal.border);
+    FillRect(hdc, &div_rc, div_br);
+    DeleteObject(div_br);
+
+    let f_brand = make_font(21, 700);
     let f_title = make_font(17, 700);
     let f_body = make_font(14, 400);
     let f_bold = make_font(14, 600);
     let f_small = make_font(12, 400);
-    let f_avatar = make_font(22, 700);
+    let f_badge = make_font(11, 700);
+    let f_avatar = make_font(20, 700);
 
-    let mut zones: Vec<HitZone> = Vec::with_capacity(20);
+    let mut zones: Vec<HitZone> = Vec::with_capacity(28);
 
-    // Top Header Bar
-    draw_circle(hdc, 44, 38, 18, pal.accent, pal.accent, 1);
-    draw_txt(
-        hdc,
-        "RL",
-        RECT {
-            left: 26,
-            top: 20,
-            right: 62,
-            bottom: 56,
-        },
-        f_bold,
-        pal.accent_text,
-        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-    );
+    // Sidebar Brand Logo + Wordmark
+    draw_brand_logo(hdc, 18, 22, 34, pal.accent, pal.accent_bright);
     draw_txt(
         hdc,
         "RustLink",
         RECT {
-            left: 74,
-            top: 18,
-            right: 260,
-            bottom: 42,
+            left: 58,
+            top: 20,
+            right: SIDEBAR_W - 10,
+            bottom: 56,
         },
         f_brand,
         pal.text,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
-    draw_circle(hdc, 78, 51, 4, pal.mint, pal.mint, 1);
+
+    // Sidebar Nav Items
+    let nav_items: [(NavTab, &str); 4] = [
+        (NavTab::Home, "Home"),
+        (NavTab::Transfers, "Transfers"),
+        (NavTab::Settings, "Settings"),
+        (NavTab::About, "About"),
+    ];
+    for (i, (tab, lbl)) in nav_items.iter().enumerate() {
+        let ny = 86 + (i as i32) * 46;
+        let is_active = active_tab == *tab;
+        let r = RECT {
+            left: 14,
+            top: ny,
+            right: SIDEBAR_W - 14,
+            bottom: ny + 38,
+        };
+        let idx = zones.len();
+        let is_hover = hover_idx == Some(idx);
+        let fill = if is_active {
+            pal.accent
+        } else if is_hover {
+            pal.surface_alt
+        } else {
+            pal.sidebar
+        };
+        round_card(
+            hdc,
+            r,
+            12,
+            fill,
+            if is_active { pal.accent } else { fill },
+            1,
+        );
+        draw_txt(
+            hdc,
+            lbl,
+            RECT {
+                left: 32,
+                top: ny,
+                right: SIDEBAR_W - 20,
+                bottom: ny + 38,
+            },
+            f_bold,
+            if is_active {
+                pal.accent_text
+            } else {
+                pal.muted
+            },
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        zones.push(HitZone {
+            rect: r,
+            action: Action::SelectTab(*tab),
+        });
+    }
+
+    // Sidebar footer version badge
+    draw_brand_logo(hdc, 22, ch - 46, 22, pal.accent, pal.accent_bright);
+    draw_txt(
+        hdc,
+        APP_VERSION_LABEL,
+        RECT {
+            left: 50,
+            top: ch - 48,
+            right: SIDEBAR_W - 16,
+            bottom: ch - 22,
+        },
+        f_small,
+        pal.muted,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
+    // === MAIN CONTENT AREA ===
+    let x0 = SIDEBAR_W + 20;
+    let x_end = cw - 20;
+
+    // Top mini bar: green status dot + Theme switch
+    draw_circle(hdc, x0 + 6, 36, 4, pal.mint, pal.mint, 1);
     draw_txt(
         hdc,
         &format!("Visible as \"{alias}\"  •  Wi-Fi {ip_str}"),
         RECT {
-            left: 88,
-            top: 41,
-            right: 560,
-            bottom: 61,
+            left: x0 + 18,
+            top: 20,
+            right: x_end - 110,
+            bottom: 52,
         },
         f_small,
         pal.muted,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
     );
-
     draw_pill(
         hdc,
         &mut zones,
         hover_idx,
         RECT {
-            left: cw - 232,
-            top: 22,
-            right: cw - 138,
-            bottom: 54,
+            left: x_end - 92,
+            top: 21,
+            right: x_end,
+            bottom: 51,
         },
         if dark { "Light" } else { "Dark" },
         Action::ToggleTheme,
@@ -1666,128 +1923,329 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
         pal.surface_alt,
         pal.border,
         pal.text,
-        f_bold,
-    );
-    draw_pill(
-        hdc,
-        &mut zones,
-        hover_idx,
-        RECT {
-            left: cw - 128,
-            top: 22,
-            right: cw - 24,
-            bottom: 54,
-        },
-        if show_settings { "Done" } else { "Settings" },
-        Action::ToggleSettings,
-        if show_settings {
-            pal.accent
-        } else {
-            pal.surface
-        },
-        pal.surface_alt,
-        pal.border,
-        if show_settings {
-            pal.accent_text
-        } else {
-            pal.text
-        },
-        f_bold,
+        f_small,
     );
 
-    if show_settings {
-        // Sleek Settings Card View (cleanly hides advanced options!)
-        let card = RECT {
-            left: 24,
-            top: 76,
-            right: cw - 24,
-            bottom: ch - 70,
-        };
-        round_card(hdc, card, 20, pal.surface, pal.border, 1);
-        draw_txt(
-            hdc,
-            "Settings & Pairing Details",
-            RECT {
-                left: 48,
-                top: 96,
-                right: 480,
-                bottom: 124,
-            },
-            f_title,
-            pal.text,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-        );
+    let footer_top = ch - 56;
+    let body_bot = footer_top - 14;
 
-        let rows: [(&str, &str, &str, Action); 6] = [
-            ("Downloads folder", &dl_dir, "Change", Action::ChangeFolder),
-            (
-                "Duplicate filenames",
-                conflict_label(conflict),
-                "Cycle Rule",
-                Action::CycleConflict,
-            ),
-            (
-                "Auto-accept paired phone/browser",
-                if auto_accept {
-                    "ON (this session)"
-                } else {
-                    "OFF (ask every file)"
-                },
-                "Toggle",
-                Action::ToggleAutoAccept,
-            ),
-            (
-                "Pairing code & manual IP",
-                "Show 32-char code for manual Android pairing",
-                "Show Code",
-                Action::ShowManual,
-            ),
-            (
-                "Windows Firewall ports",
-                "PC 45317 · Android 45319 · Browser 45320",
-                "View Rules",
-                Action::ShowFirewall,
-            ),
-            (
-                "Diagnostics & reset",
-                "Export redacted report or rotate pairing QR",
-                "Export",
-                Action::ExportReport,
-            ),
-        ];
-        for (i, (title, sub, btn_lbl, act)) in rows.iter().enumerate() {
-            let y = 142 + (i as i32) * 62;
-            let row_rc = RECT {
-                left: 48,
-                top: y,
-                right: cw - 48,
-                bottom: y + 52,
+    match active_tab {
+        NavTab::Settings => {
+            let card = RECT {
+                left: x0,
+                top: 66,
+                right: x_end,
+                bottom: body_bot,
             };
-            round_card(hdc, row_rc, 14, pal.surface_alt, pal.border, 1);
+            round_card(hdc, card, 20, pal.surface, pal.border, 1);
             draw_txt(
                 hdc,
-                title,
+                "Settings & Pairing Details",
                 RECT {
-                    left: 66,
-                    top: y + 6,
-                    right: cw - 220,
-                    bottom: y + 28,
+                    left: x0 + 24,
+                    top: 84,
+                    right: x_end - 24,
+                    bottom: 112,
                 },
+                f_title,
+                pal.text,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            );
+            let rows: [(&str, &str, &str, Action); 6] = [
+                ("Downloads folder", &dl_dir, "Change", Action::ChangeFolder),
+                (
+                    "Duplicate filenames",
+                    conflict_label(conflict),
+                    "Cycle Rule",
+                    Action::CycleConflict,
+                ),
+                (
+                    "Auto-accept paired phone/browser",
+                    if auto_accept {
+                        "ON (this session)"
+                    } else {
+                        "OFF (asks once per batch)"
+                    },
+                    "Toggle",
+                    Action::ToggleAutoAccept,
+                ),
+                (
+                    "Pairing code & manual IP",
+                    "Show 32-char code for manual Android pairing",
+                    "Show Code",
+                    Action::ShowManual,
+                ),
+                (
+                    "Windows Firewall ports",
+                    "PC 45317 · Android 45319 · Browser 45320",
+                    "View Rules",
+                    Action::ShowFirewall,
+                ),
+                (
+                    "Diagnostics report",
+                    "Export privacy-safe redacted text log",
+                    "Export",
+                    Action::ExportReport,
+                ),
+            ];
+            for (i, (title, sub, btn_lbl, act)) in rows.iter().enumerate() {
+                let y = 128 + (i as i32) * 62;
+                let row_rc = RECT {
+                    left: x0 + 22,
+                    top: y,
+                    right: x_end - 22,
+                    bottom: y + 52,
+                };
+                round_card(hdc, row_rc, 14, pal.surface_alt, pal.border, 1);
+                draw_txt(
+                    hdc,
+                    title,
+                    RECT {
+                        left: x0 + 40,
+                        top: y + 6,
+                        right: x_end - 180,
+                        bottom: y + 28,
+                    },
+                    f_bold,
+                    pal.text,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    sub,
+                    RECT {
+                        left: x0 + 40,
+                        top: y + 27,
+                        right: x_end - 180,
+                        bottom: y + 46,
+                    },
+                    f_small,
+                    pal.muted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: x_end - 156,
+                        top: y + 10,
+                        right: x_end - 36,
+                        bottom: y + 42,
+                    },
+                    btn_lbl,
+                    act.clone(),
+                    pal.surface,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_bold,
+                );
+            }
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: x0 + 22,
+                    top: 508,
+                    right: x0 + 206,
+                    bottom: 546,
+                },
+                "Reset Pairing QR",
+                Action::ResetPairing,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
                 f_bold,
+            );
+        }
+        NavTab::About => {
+            let card = RECT {
+                left: x0,
+                top: 66,
+                right: x_end,
+                bottom: body_bot,
+            };
+            round_card(hdc, card, 20, pal.surface, pal.border, 1);
+            draw_brand_logo(hdc, x0 + 36, 100, 74, pal.accent, pal.accent_bright);
+            draw_txt(
+                hdc,
+                "RustLink",
+                RECT {
+                    left: x0 + 126,
+                    top: 102,
+                    right: x_end - 30,
+                    bottom: 138,
+                },
+                f_brand,
                 pal.text,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE,
             );
             draw_txt(
                 hdc,
-                sub,
+                "Share. Transfer. Connect.",
                 RECT {
-                    left: 66,
-                    top: y + 27,
-                    right: cw - 220,
-                    bottom: y + 46,
+                    left: x0 + 126,
+                    top: 138,
+                    right: x_end - 30,
+                    bottom: 162,
+                },
+                f_bold,
+                pal.accent_bright,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            );
+            draw_txt(
+                hdc,
+                &format!(
+                    "Version {APP_VERSION_LABEL}  •  100% Free & Open Source  •  MIT / Apache-2.0"
+                ),
+                RECT {
+                    left: x0 + 126,
+                    top: 162,
+                    right: x_end - 30,
+                    bottom: 184,
                 },
                 f_small,
                 pal.muted,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            );
+
+            let specs = [
+                (
+                    "100% Offline",
+                    "No cloud, no accounts, no ads, zero telemetry or CDNs.",
+                ),
+                (
+                    "Blazing Fast",
+                    "4-stream striped TCP+TLS 1.3 + tuned QUIC Cubic + BLAKE3.",
+                ),
+                (
+                    "Zero Overwrites",
+                    "Atomic KeepBoth promotion, Ed25519/P-256 pinning, DPAPI keys.",
+                ),
+                (
+                    "Multi-File & Folders",
+                    "Nested folders, single batch approval, ZIP64 Browser Share.",
+                ),
+            ];
+            for (i, (t, s)) in specs.iter().enumerate() {
+                let col = (i % 2) as i32;
+                let row = (i / 2) as i32;
+                let w = (x_end - x0 - 80) / 2;
+                let sx = x0 + 34 + col * (w + 12);
+                let sy = 216 + row * 84;
+                let sr = RECT {
+                    left: sx,
+                    top: sy,
+                    right: sx + w,
+                    bottom: sy + 72,
+                };
+                round_card(hdc, sr, 14, pal.surface_alt, pal.border, 1);
+                draw_circle(hdc, sx + 22, sy + 24, 5, pal.mint, pal.mint, 1);
+                draw_txt(
+                    hdc,
+                    t,
+                    RECT {
+                        left: sx + 34,
+                        top: sy + 12,
+                        right: sx + w - 16,
+                        bottom: sy + 34,
+                    },
+                    f_bold,
+                    pal.text,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    s,
+                    RECT {
+                        left: sx + 18,
+                        top: sy + 36,
+                        right: sx + w - 16,
+                        bottom: sy + 64,
+                    },
+                    f_small,
+                    pal.muted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+            }
+
+            draw_txt(
+                hdc,
+                "GitHub Repository: github.com/Jack026/rustlink",
+                RECT {
+                    left: x0 + 34,
+                    top: 416,
+                    right: x_end - 34,
+                    bottom: 440,
+                },
+                f_body,
+                pal.muted,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: x0 + 34,
+                    top: 452,
+                    right: x0 + 278,
+                    bottom: 492,
+                },
+                "Open GitHub (Free Releases)",
+                Action::OpenGitHub,
+                pal.accent,
+                pal.accent_bright,
+                pal.accent,
+                pal.accent_text,
+                f_bold,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: x0 + 292,
+                    top: 452,
+                    right: x0 + 472,
+                    bottom: 492,
+                },
+                "Open Downloads",
+                Action::OpenFolder,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_bold,
+            );
+        }
+        NavTab::Transfers => {
+            let card = RECT {
+                left: x0,
+                top: 66,
+                right: x_end,
+                bottom: body_bot,
+            };
+            round_card(hdc, card, 20, pal.surface, pal.border, 1);
+            let title_lbl = if queue_items.is_empty() {
+                "Transfer Queue & Controls".to_owned()
+            } else {
+                format_batch_summary(queue_items.len(), queue_total)
+            };
+            draw_txt(
+                hdc,
+                &title_lbl,
+                RECT {
+                    left: x0 + 24,
+                    top: 84,
+                    right: x_end - 340,
+                    bottom: 114,
+                },
+                f_title,
+                pal.text,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
             );
             draw_pill(
@@ -1795,93 +2253,769 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
                 &mut zones,
                 hover_idx,
                 RECT {
-                    left: cw - 196,
-                    top: y + 10,
-                    right: cw - 62,
-                    bottom: y + 42,
+                    left: x_end - 322,
+                    top: 84,
+                    right: x_end - 224,
+                    bottom: 114,
                 },
-                btn_lbl,
-                act.clone(),
-                pal.surface,
+                "Add Files",
+                Action::PickFiles,
+                pal.surface_alt,
                 pal.accent_soft,
                 pal.border,
                 pal.text,
-                f_bold,
+                f_small,
             );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: x_end - 216,
+                    top: 84,
+                    right: x_end - 114,
+                    bottom: 114,
+                },
+                "Add Folder",
+                Action::PickFolder,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_small,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: x_end - 106,
+                    top: 84,
+                    right: x_end - 22,
+                    bottom: 114,
+                },
+                "Clear All",
+                Action::ClearFiles,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.muted,
+                f_small,
+            );
+
+            if queue_items.is_empty() {
+                draw_txt(
+                    hdc,
+                    "No files queued right now.",
+                    RECT {
+                        left: x0 + 24,
+                        top: 240,
+                        right: x_end - 24,
+                        bottom: 268,
+                    },
+                    f_title,
+                    pal.text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    "Click Add Files / Add Folder above, or drag & drop items onto RustLink.",
+                    RECT {
+                        left: x0 + 24,
+                        top: 270,
+                        right: x_end - 24,
+                        bottom: 294,
+                    },
+                    f_body,
+                    pal.muted,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: (x0 + x_end) / 2 - 90,
+                        top: 312,
+                        right: (x0 + x_end) / 2 + 90,
+                        bottom: 348,
+                    },
+                    "Open Downloads",
+                    Action::OpenFolder,
+                    pal.accent,
+                    pal.accent_bright,
+                    pal.accent,
+                    pal.accent_text,
+                    f_bold,
+                );
+            } else {
+                let vis_rows = 7usize;
+                let max_scroll = queue_items.len().saturating_sub(vis_rows);
+                let scroll = queue_scroll.min(max_scroll);
+                for (vis_idx, (rel_path, sz)) in
+                    queue_items.iter().skip(scroll).take(vis_rows).enumerate()
+                {
+                    let actual_idx = scroll.saturating_add(vis_idx);
+                    let ry = 132 + (vis_idx as i32) * 56;
+                    let row_rc = RECT {
+                        left: x0 + 22,
+                        top: ry,
+                        right: x_end - 22,
+                        bottom: ry + 48,
+                    };
+                    round_card(hdc, row_rc, 12, pal.surface_alt, pal.border, 1);
+                    let (tag, badge_col) = file_badge_style(rel_path);
+                    round_card(
+                        hdc,
+                        RECT {
+                            left: x0 + 34,
+                            top: ry + 10,
+                            right: x0 + 70,
+                            bottom: ry + 38,
+                        },
+                        8,
+                        badge_col,
+                        badge_col,
+                        1,
+                    );
+                    draw_txt(
+                        hdc,
+                        tag,
+                        RECT {
+                            left: x0 + 34,
+                            top: ry + 10,
+                            right: x0 + 70,
+                            bottom: ry + 38,
+                        },
+                        f_badge,
+                        rgb(255, 255, 255),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_txt(
+                        hdc,
+                        rel_path,
+                        RECT {
+                            left: x0 + 82,
+                            top: ry + 4,
+                            right: x_end - 170,
+                            bottom: ry + 26,
+                        },
+                        f_bold,
+                        pal.text,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                    );
+                    draw_txt(
+                        hdc,
+                        &format!("Ready  •  {}", format_bytes(*sz)),
+                        RECT {
+                            left: x0 + 82,
+                            top: ry + 26,
+                            right: x_end - 170,
+                            bottom: ry + 44,
+                        },
+                        f_small,
+                        pal.mint,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_pill(
+                        hdc,
+                        &mut zones,
+                        hover_idx,
+                        RECT {
+                            left: x_end - 66,
+                            top: ry + 10,
+                            right: x_end - 34,
+                            bottom: ry + 38,
+                        },
+                        "×",
+                        Action::RemoveQueueItem(actual_idx),
+                        pal.surface,
+                        pal.accent_soft,
+                        pal.border,
+                        pal.text,
+                        f_bold,
+                    );
+                }
+            }
+            if queue_items.len() > 7 {
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: x_end - 102,
+                        top: body_bot - 42,
+                        right: x_end - 66,
+                        bottom: body_bot - 12,
+                    },
+                    "▲",
+                    Action::QueuePrev,
+                    pal.surface_alt,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_small,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: x_end - 60,
+                        top: body_bot - 42,
+                        right: x_end - 24,
+                        bottom: body_bot - 12,
+                    },
+                    "▼",
+                    Action::QueueNext,
+                    pal.surface_alt,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_small,
+                );
+            }
         }
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: 48,
-                top: 522,
-                right: 230,
-                bottom: 558,
-            },
-            "Reset Pairing QR",
-            Action::ResetPairing,
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_bold,
-        );
-    } else {
-        // === LEFT COLUMN: Dropzone + Nearby Devices Radar ===
-        let left_r = 576;
-        let near_top = if queue_items.is_empty() { 282 } else { 340 };
-        let drop_bottom = if queue_items.is_empty() { 266 } else { 326 };
+        NavTab::Home => {
+            let left_r = x0 + 498;
+            let drop_top = 66;
+            let drop_bot = if queue_items.is_empty() { 268 } else { 326 };
+            let drop_rc = RECT {
+                left: x0,
+                top: drop_top,
+                right: left_r,
+                bottom: drop_bot,
+            };
+            let mid_x = (x0 + left_r) / 2;
 
-        // Hero Dropzone / Queue Card
-        let drop_rc = RECT {
-            left: 24,
-            top: 76,
-            right: left_r,
-            bottom: drop_bottom,
-        };
-        if queue_items.is_empty() {
-            let drop_idx = zones.len();
-            let drop_hover = hover_idx == Some(drop_idx);
-            round_card(
-                hdc,
-                drop_rc,
-                22,
-                if drop_hover {
-                    pal.accent_soft
+            if queue_items.is_empty() {
+                let drop_idx = zones.len();
+                let drop_hover = hover_idx == Some(drop_idx);
+                round_card(
+                    hdc,
+                    drop_rc,
+                    20,
+                    if drop_hover {
+                        pal.accent_soft
+                    } else {
+                        pal.drop_bg
+                    },
+                    pal.accent,
+                    2,
+                );
+                zones.push(HitZone {
+                    rect: drop_rc,
+                    action: Action::PickFiles,
+                });
+
+                draw_circle(hdc, mid_x, 120, 26, pal.accent, pal.accent, 1);
+                draw_txt(
+                    hdc,
+                    "↑",
+                    RECT {
+                        left: mid_x - 26,
+                        top: 94,
+                        right: mid_x + 26,
+                        bottom: 146,
+                    },
+                    f_brand,
+                    pal.accent_text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    "Drag & Drop Files Here",
+                    RECT {
+                        left: x0 + 16,
+                        top: 154,
+                        right: left_r - 16,
+                        bottom: 180,
+                    },
+                    f_title,
+                    pal.text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    "or browse files & nested folders below",
+                    RECT {
+                        left: x0 + 16,
+                        top: 180,
+                        right: left_r - 16,
+                        bottom: 204,
+                    },
+                    f_small,
+                    pal.muted,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: mid_x - 124,
+                        top: 214,
+                        right: mid_x - 6,
+                        bottom: 248,
+                    },
+                    "Browse Files",
+                    Action::PickFiles,
+                    pal.surface,
+                    pal.accent_soft,
+                    pal.accent,
+                    pal.text,
+                    f_bold,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: mid_x + 6,
+                        top: 214,
+                        right: mid_x + 124,
+                        bottom: 248,
+                    },
+                    "Add Folder",
+                    Action::PickFolder,
+                    pal.surface,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_bold,
+                );
+            } else {
+                round_card(hdc, drop_rc, 20, pal.drop_bg, pal.accent, 2);
+                let summary = format_batch_summary(queue_items.len(), queue_total);
+                draw_txt(
+                    hdc,
+                    &summary,
+                    RECT {
+                        left: x0 + 16,
+                        top: 80,
+                        right: left_r - 238,
+                        bottom: 108,
+                    },
+                    f_bold,
+                    pal.text,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: left_r - 232,
+                        top: 78,
+                        right: left_r - 154,
+                        bottom: 108,
+                    },
+                    "Add Files",
+                    Action::PickFiles,
+                    pal.surface,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_small,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: left_r - 148,
+                        top: 78,
+                        right: left_r - 68,
+                        bottom: 108,
+                    },
+                    "Folder",
+                    Action::PickFolder,
+                    pal.surface,
+                    pal.accent_soft,
+                    pal.border,
+                    pal.text,
+                    f_small,
+                );
+                draw_pill(
+                    hdc,
+                    &mut zones,
+                    hover_idx,
+                    RECT {
+                        left: left_r - 62,
+                        top: 78,
+                        right: left_r - 14,
+                        bottom: 108,
+                    },
+                    "Clear",
+                    Action::ClearFiles,
+                    pal.surface,
+                    pal.surface_alt,
+                    pal.border,
+                    pal.muted,
+                    f_small,
+                );
+
+                let max_scroll = queue_items.len().saturating_sub(3);
+                let scroll = queue_scroll.min(max_scroll);
+                for (vis_idx, (rel_path, sz)) in queue_items.iter().skip(scroll).take(3).enumerate()
+                {
+                    let actual_idx = scroll.saturating_add(vis_idx);
+                    let ry = 120 + (vis_idx as i32) * 50;
+                    let row_rc = RECT {
+                        left: x0 + 14,
+                        top: ry,
+                        right: left_r - 14,
+                        bottom: ry + 44,
+                    };
+                    round_card(hdc, row_rc, 12, pal.surface, pal.border, 1);
+                    let (tag, badge_col) = file_badge_style(rel_path);
+                    round_card(
+                        hdc,
+                        RECT {
+                            left: x0 + 24,
+                            top: ry + 9,
+                            right: x0 + 58,
+                            bottom: ry + 35,
+                        },
+                        7,
+                        badge_col,
+                        badge_col,
+                        1,
+                    );
+                    draw_txt(
+                        hdc,
+                        tag,
+                        RECT {
+                            left: x0 + 24,
+                            top: ry + 9,
+                            right: x0 + 58,
+                            bottom: ry + 35,
+                        },
+                        f_badge,
+                        rgb(255, 255, 255),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_txt(
+                        hdc,
+                        rel_path,
+                        RECT {
+                            left: x0 + 68,
+                            top: ry + 4,
+                            right: left_r - 122,
+                            bottom: ry + 24,
+                        },
+                        f_bold,
+                        pal.text,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                    );
+                    draw_txt(
+                        hdc,
+                        &format!("Ready  •  {}", format_bytes(*sz)),
+                        RECT {
+                            left: x0 + 68,
+                            top: ry + 23,
+                            right: left_r - 122,
+                            bottom: ry + 40,
+                        },
+                        f_small,
+                        pal.mint,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_pill(
+                        hdc,
+                        &mut zones,
+                        hover_idx,
+                        RECT {
+                            left: left_r - 52,
+                            top: ry + 9,
+                            right: left_r - 24,
+                            bottom: ry + 35,
+                        },
+                        "×",
+                        Action::RemoveQueueItem(actual_idx),
+                        pal.surface_alt,
+                        pal.accent_soft,
+                        pal.border,
+                        pal.text,
+                        f_bold,
+                    );
+                }
+                let hint_r = if queue_items.len() > 3 {
+                    left_r - 134
                 } else {
-                    pal.drop_bg
-                },
-                pal.accent,
-                2,
-            );
-            zones.push(HitZone {
-                rect: drop_rc,
-                action: Action::PickFiles,
-            });
+                    left_r - 16
+                };
+                draw_txt(
+                    hdc,
+                    "Click a nearby device below or scan Phone QR →",
+                    RECT {
+                        left: x0 + 18,
+                        top: 278,
+                        right: hint_r,
+                        bottom: 312,
+                    },
+                    f_small,
+                    pal.mint,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                );
+                if queue_items.len() > 3 {
+                    let shown_end = scroll.saturating_add(3).min(queue_items.len());
+                    draw_txt(
+                        hdc,
+                        &format!("{}-{}/{}", scroll + 1, shown_end, queue_items.len()),
+                        RECT {
+                            left: left_r - 132,
+                            top: 280,
+                            right: left_r - 82,
+                            bottom: 308,
+                        },
+                        f_small,
+                        pal.muted,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_pill(
+                        hdc,
+                        &mut zones,
+                        hover_idx,
+                        RECT {
+                            left: left_r - 80,
+                            top: 280,
+                            right: left_r - 50,
+                            bottom: 308,
+                        },
+                        "▲",
+                        Action::QueuePrev,
+                        pal.surface,
+                        pal.accent_soft,
+                        pal.border,
+                        pal.text,
+                        f_small,
+                    );
+                    draw_pill(
+                        hdc,
+                        &mut zones,
+                        hover_idx,
+                        RECT {
+                            left: left_r - 46,
+                            top: 280,
+                            right: left_r - 16,
+                            bottom: 308,
+                        },
+                        "▼",
+                        Action::QueueNext,
+                        pal.surface,
+                        pal.accent_soft,
+                        pal.border,
+                        pal.text,
+                        f_small,
+                    );
+                }
+            }
 
-            draw_circle(hdc, 300, 124, 24, pal.surface, pal.accent, 2);
+            // Nearby Devices Card
+            let near_top = drop_bot + 14;
+            let near_rc = RECT {
+                left: x0,
+                top: near_top,
+                right: left_r,
+                bottom: body_bot,
+            };
+            round_card(hdc, near_rc, 20, pal.surface, pal.border, 1);
             draw_txt(
                 hdc,
-                "+",
+                "Nearby Devices",
                 RECT {
-                    left: 276,
-                    top: 100,
-                    right: 324,
-                    bottom: 148,
+                    left: x0 + 20,
+                    top: near_top + 12,
+                    right: left_r - 110,
+                    bottom: near_top + 40,
                 },
-                f_brand,
-                pal.accent,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                f_title,
+                pal.text,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE,
             );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: left_r - 102,
+                    top: near_top + 12,
+                    right: left_r - 16,
+                    bottom: near_top + 40,
+                },
+                "Refresh",
+                Action::ScanNow,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_small,
+            );
+
+            if peers.is_empty() {
+                let radar_top = near_top + 46;
+                let radar_bot = near_rc.bottom - 52;
+                let rcx = mid_x;
+                let rcy = (radar_top + radar_bot) / 2;
+                let max_r = ((radar_bot - radar_top) / 2 - 4).clamp(32, 76);
+                let pulse = (phase % 22) as i32;
+                let outer_r = (max_r - 22 + pulse).min(max_r);
+                let mid_r = (outer_r - 14).max(24);
+                let inner_r = 20.min(mid_r - 4);
+                draw_circle(hdc, rcx, rcy, outer_r, pal.surface, pal.accent_soft, 2);
+                draw_circle(hdc, rcx, rcy, mid_r, pal.accent_soft, pal.accent, 1);
+                draw_circle(hdc, rcx, rcy, inner_r, pal.accent, pal.accent, 1);
+                draw_txt(
+                    hdc,
+                    "PC",
+                    RECT {
+                        left: rcx - inner_r,
+                        top: rcy - inner_r,
+                        right: rcx + inner_r,
+                        bottom: rcy + inner_r,
+                    },
+                    f_bold,
+                    pal.accent_text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    "Searching for nearby RustLink PCs on Wi-Fi…",
+                    RECT {
+                        left: x0 + 20,
+                        top: near_rc.bottom - 48,
+                        right: left_r - 20,
+                        bottom: near_rc.bottom - 28,
+                    },
+                    f_body,
+                    pal.text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                draw_txt(
+                    hdc,
+                    "Sending to a phone? Scan the QR code on the right →",
+                    RECT {
+                        left: x0 + 20,
+                        top: near_rc.bottom - 28,
+                        right: left_r - 20,
+                        bottom: near_rc.bottom - 8,
+                    },
+                    f_small,
+                    pal.muted,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+            } else {
+                let grid_top = near_top + 50;
+                let avail_h = (near_rc.bottom - 12 - grid_top).max(112);
+                let row_step = avail_h / 2;
+                let tile_h = (row_step - 8).clamp(58, 96);
+                let tile_w = (left_r - x0 - 44) / 2;
+                for (i, peer) in peers.iter().take(4).enumerate() {
+                    let col = (i % 2) as i32;
+                    let row = (i / 2) as i32;
+                    let tx = x0 + 16 + col * (tile_w + 12);
+                    let ty = grid_top + row * row_step;
+                    let tile = RECT {
+                        left: tx,
+                        top: ty,
+                        right: tx + tile_w,
+                        bottom: ty + tile_h,
+                    };
+                    let idx = zones.len();
+                    let is_hover = hover_idx == Some(idx);
+                    round_card(
+                        hdc,
+                        tile,
+                        16,
+                        if is_hover {
+                            pal.accent_soft
+                        } else {
+                            pal.surface_alt
+                        },
+                        if is_hover { pal.accent } else { pal.border },
+                        1,
+                    );
+                    let cy = ty + tile_h / 2;
+                    draw_circle(hdc, tx + 28, cy, 18, pal.accent, pal.accent, 1);
+                    let init = peer
+                        .alias
+                        .chars()
+                        .next()
+                        .map(|c| c.to_ascii_uppercase().to_string())
+                        .unwrap_or_else(|| "D".to_owned());
+                    draw_txt(
+                        hdc,
+                        &init,
+                        RECT {
+                            left: tx + 10,
+                            top: cy - 18,
+                            right: tx + 46,
+                            bottom: cy + 18,
+                        },
+                        f_avatar,
+                        pal.accent_text,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    draw_txt(
+                        hdc,
+                        &peer.alias,
+                        RECT {
+                            left: tx + 54,
+                            top: ty + 10,
+                            right: tx + tile_w - 10,
+                            bottom: ty + 32,
+                        },
+                        f_bold,
+                        pal.text,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+                    );
+                    draw_circle(hdc, tx + 59, ty + 40, 3, pal.mint, pal.mint, 1);
+                    draw_txt(
+                        hdc,
+                        if peer.kind == DeviceKind::Android {
+                            "Android • Send"
+                        } else {
+                            "PC • Send"
+                        },
+                        RECT {
+                            left: tx + 68,
+                            top: ty + 31,
+                            right: tx + tile_w - 10,
+                            bottom: ty + 49,
+                        },
+                        f_small,
+                        pal.mint,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                    );
+                    zones.push(HitZone {
+                        rect: tile,
+                        action: Action::SendToPeer(i),
+                    });
+                }
+            }
+
+            // Right Column: Phone QR + Quick Actions
+            let rx = left_r + 16;
+            let qr_card = RECT {
+                left: rx,
+                top: 66,
+                right: x_end,
+                bottom: 454,
+            };
+            round_card(hdc, qr_card, 20, pal.surface, pal.border, 1);
             draw_txt(
                 hdc,
-                "Drop files or folders here to share",
+                if web_url.is_some() {
+                    "Scan with Phone Camera"
+                } else {
+                    "Share with a Phone"
+                },
                 RECT {
-                    left: 40,
-                    top: 154,
-                    right: left_r - 16,
-                    bottom: 180,
+                    left: rx + 16,
+                    top: 82,
+                    right: x_end - 16,
+                    bottom: 108,
                 },
                 f_title,
                 pal.text,
@@ -1889,710 +3023,239 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             );
             draw_txt(
                 hdc,
-                "or choose files or a folder below",
-                RECT {
-                    left: 40,
-                    top: 180,
-                    right: left_r - 16,
-                    bottom: 204,
-                },
-                f_body,
-                pal.muted,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-            draw_pill(
-                hdc,
-                &mut zones,
-                hover_idx,
-                RECT {
-                    left: 174,
-                    top: 212,
-                    right: 294,
-                    bottom: 246,
-                },
-                "Add Files",
-                Action::PickFiles,
-                pal.surface,
-                pal.accent_soft,
-                pal.accent,
-                pal.text,
-                f_bold,
-            );
-            draw_pill(
-                hdc,
-                &mut zones,
-                hover_idx,
-                RECT {
-                    left: 306,
-                    top: 212,
-                    right: 426,
-                    bottom: 246,
-                },
-                "Add Folder",
-                Action::PickFolder,
-                pal.surface,
-                pal.accent_soft,
-                pal.accent,
-                pal.text,
-                f_bold,
-            );
-        } else {
-            round_card(hdc, drop_rc, 22, pal.drop_bg, pal.accent, 2);
-            let summary = format_batch_summary(queue_items.len(), queue_total);
-            draw_txt(
-                hdc,
-                &summary,
-                RECT {
-                    left: 42,
-                    top: 88,
-                    right: 296,
-                    bottom: 116,
-                },
-                f_bold,
-                pal.text,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-            );
-            draw_pill(
-                hdc,
-                &mut zones,
-                hover_idx,
-                RECT {
-                    left: 300,
-                    top: 86,
-                    right: 388,
-                    bottom: 116,
-                },
-                "Add Files",
-                Action::PickFiles,
-                pal.surface,
-                pal.accent_soft,
-                pal.border,
-                pal.text,
-                f_small,
-            );
-            draw_pill(
-                hdc,
-                &mut zones,
-                hover_idx,
-                RECT {
-                    left: 394,
-                    top: 86,
-                    right: 492,
-                    bottom: 116,
-                },
-                "Add Folder",
-                Action::PickFolder,
-                pal.surface,
-                pal.accent_soft,
-                pal.border,
-                pal.text,
-                f_small,
-            );
-            draw_pill(
-                hdc,
-                &mut zones,
-                hover_idx,
-                RECT {
-                    left: 498,
-                    top: 86,
-                    right: 558,
-                    bottom: 116,
-                },
-                "Clear",
-                Action::ClearFiles,
-                pal.surface,
-                pal.surface_alt,
-                pal.border,
-                pal.muted,
-                f_small,
-            );
-
-            let max_scroll = queue_items.len().saturating_sub(3);
-            let scroll = queue_scroll.min(max_scroll);
-            for (vis_idx, (rel_path, sz)) in queue_items.iter().skip(scroll).take(3).enumerate() {
-                let actual_idx = scroll.saturating_add(vis_idx);
-                let ry = 126 + (vis_idx as i32) * 48;
-                let row_rc = RECT {
-                    left: 40,
-                    top: ry,
-                    right: 558,
-                    bottom: ry + 42,
-                };
-                round_card(hdc, row_rc, 12, pal.surface, pal.border, 1);
-                draw_txt(
-                    hdc,
-                    rel_path,
-                    RECT {
-                        left: 54,
-                        top: ry,
-                        right: 420,
-                        bottom: ry + 42,
-                    },
-                    f_body,
-                    pal.text,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-                );
-                draw_txt(
-                    hdc,
-                    &format_bytes(*sz),
-                    RECT {
-                        left: 424,
-                        top: ry,
-                        right: 514,
-                        bottom: ry + 42,
-                    },
-                    f_small,
-                    pal.muted,
-                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
-                );
-                draw_pill(
-                    hdc,
-                    &mut zones,
-                    hover_idx,
-                    RECT {
-                        left: 520,
-                        top: ry + 7,
-                        right: 550,
-                        bottom: ry + 35,
-                    },
-                    "×",
-                    Action::RemoveQueueItem(actual_idx),
-                    pal.surface_alt,
-                    pal.accent_soft,
-                    pal.border,
-                    pal.text,
-                    f_bold,
-                );
-            }
-
-            let hint_right = if queue_items.len() > 3 { 432 } else { 558 };
-            draw_txt(
-                hdc,
-                "Click a nearby device below, or share using the phone QR →",
-                RECT {
-                    left: 42,
-                    top: 278,
-                    right: hint_right,
-                    bottom: 312,
-                },
-                f_small,
-                pal.mint,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-            );
-            if queue_items.len() > 3 {
-                let shown_end = scroll.saturating_add(3).min(queue_items.len());
-                let page_txt = format!(
-                    "{}-{}/{}",
-                    scroll.saturating_add(1),
-                    shown_end,
-                    queue_items.len()
-                );
-                draw_txt(
-                    hdc,
-                    &page_txt,
-                    RECT {
-                        left: 434,
-                        top: 280,
-                        right: 486,
-                        bottom: 308,
-                    },
-                    f_small,
-                    pal.muted,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                );
-                draw_pill(
-                    hdc,
-                    &mut zones,
-                    hover_idx,
-                    RECT {
-                        left: 490,
-                        top: 280,
-                        right: 522,
-                        bottom: 308,
-                    },
-                    "▲",
-                    Action::QueuePrev,
-                    pal.surface,
-                    pal.accent_soft,
-                    pal.border,
-                    pal.text,
-                    f_small,
-                );
-                draw_pill(
-                    hdc,
-                    &mut zones,
-                    hover_idx,
-                    RECT {
-                        left: 526,
-                        top: 280,
-                        right: 558,
-                        bottom: 308,
-                    },
-                    "▼",
-                    Action::QueueNext,
-                    pal.surface,
-                    pal.accent_soft,
-                    pal.border,
-                    pal.text,
-                    f_small,
-                );
-            }
-        }
-
-        // Nearby Devices Card with animated radar rings
-        let near_rc = RECT {
-            left: 24,
-            top: near_top,
-            right: left_r,
-            bottom: ch - 70,
-        };
-        round_card(hdc, near_rc, 22, pal.surface, pal.border, 1);
-        draw_txt(
-            hdc,
-            "Nearby devices",
-            RECT {
-                left: 44,
-                top: near_top + 14,
-                right: 300,
-                bottom: near_top + 42,
-            },
-            f_title,
-            pal.text,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-        );
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: left_r - 126,
-                top: near_top + 12,
-                right: left_r - 20,
-                bottom: near_top + 42,
-            },
-            "Refresh",
-            Action::ScanNow,
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_small,
-        );
-
-        if peers.is_empty() {
-            let radar_top = near_top + 48;
-            let radar_bot = near_rc.bottom - 52;
-            let rcx = 300;
-            let rcy = (radar_top + radar_bot) / 2;
-            let max_r = ((radar_bot - radar_top) / 2 - 4).clamp(32, 82);
-            let pulse = (phase % 24) as i32;
-            let outer_r = (max_r - 24 + pulse).min(max_r);
-            let mid_r = (outer_r - 14).max(24);
-            let inner_r = 20.min(mid_r - 4);
-            draw_circle(hdc, rcx, rcy, outer_r, pal.surface, pal.accent_soft, 2);
-            draw_circle(hdc, rcx, rcy, mid_r, pal.accent_soft, pal.accent, 1);
-            draw_circle(hdc, rcx, rcy, inner_r, pal.accent, pal.accent, 1);
-            draw_txt(
-                hdc,
-                "PC",
-                RECT {
-                    left: rcx - inner_r,
-                    top: rcy - inner_r,
-                    right: rcx + inner_r,
-                    bottom: rcy + inner_r,
-                },
-                f_bold,
-                pal.accent_text,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-            draw_txt(
-                hdc,
-                "Looking for nearby RustLink PCs on Wi-Fi…",
-                RECT {
-                    left: 44,
-                    top: near_rc.bottom - 48,
-                    right: left_r - 20,
-                    bottom: near_rc.bottom - 28,
-                },
-                f_body,
-                pal.text,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-            draw_txt(
-                hdc,
-                "Sending to a phone? Just scan the QR code on the right →",
-                RECT {
-                    left: 44,
-                    top: near_rc.bottom - 28,
-                    right: left_r - 20,
-                    bottom: near_rc.bottom - 8,
-                },
-                f_small,
-                pal.muted,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-            );
-        } else {
-            // Clickable Quick Share device tiles
-            let grid_top = near_top + 50;
-            let avail_h = (near_rc.bottom - 10 - grid_top).max(120);
-            let row_step = avail_h / 2;
-            let tile_h = (row_step - 8).clamp(58, 102);
-            for (i, peer) in peers.iter().take(4).enumerate() {
-                let col = (i % 2) as i32;
-                let row = (i / 2) as i32;
-                let x = 44 + col * 262;
-                let y = grid_top + row * row_step;
-                let tile = RECT {
-                    left: x,
-                    top: y,
-                    right: x + 248,
-                    bottom: y + tile_h,
-                };
-                let idx = zones.len();
-                let is_hover = hover_idx == Some(idx);
-                round_card(
-                    hdc,
-                    tile,
-                    16,
-                    if is_hover {
-                        pal.accent_soft
-                    } else {
-                        pal.surface_alt
-                    },
-                    if is_hover { pal.accent } else { pal.border },
-                    1,
-                );
-                let init = peer
-                    .alias
-                    .chars()
-                    .next()
-                    .map(|c| c.to_ascii_uppercase().to_string())
-                    .unwrap_or_else(|| "D".to_owned());
-                let cy = y + tile_h / 2;
-                let ar = if tile_h >= 84 { 22 } else { 18 };
-                draw_circle(hdc, x + 34, cy, ar, pal.accent, pal.accent, 1);
-                draw_txt(
-                    hdc,
-                    &init,
-                    RECT {
-                        left: x + 34 - ar,
-                        top: cy - ar,
-                        right: x + 34 + ar,
-                        bottom: cy + ar,
-                    },
-                    f_avatar,
-                    pal.accent_text,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                );
-                let top_pad = if tile_h >= 84 { 16 } else { 8 };
-                draw_txt(
-                    hdc,
-                    &peer.alias,
-                    RECT {
-                        left: x + 68,
-                        top: y + top_pad,
-                        right: x + 236,
-                        bottom: y + top_pad + 22,
-                    },
-                    f_bold,
-                    pal.text,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-                );
-                let sub = if peer.kind == DeviceKind::Android {
-                    "Android • Tap to send"
+                if web_url.is_some() {
+                    "Browser Share ON · No app needed"
                 } else {
-                    "PC • Tap to send"
-                };
-                draw_txt(
-                    hdc,
-                    sub,
-                    RECT {
-                        left: x + 68,
-                        top: y + top_pad + 22,
-                        right: x + 236,
-                        bottom: y + top_pad + 40,
-                    },
-                    f_small,
-                    pal.mint,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-                );
-                if tile_h >= 72 {
-                    draw_txt(
-                        hdc,
-                        &peer.addr.ip().to_string(),
-                        RECT {
-                            left: x + 68,
-                            top: y + top_pad + 40,
-                            right: x + 236,
-                            bottom: y + top_pad + 56,
-                        },
-                        f_small,
-                        pal.muted,
-                        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-                    );
-                }
-                zones.push(HitZone {
-                    rect: tile,
-                    action: Action::SendToPeer(i),
-                });
-            }
-        }
-
-        // === RIGHT COLUMN: Phone Quick Share QR + Fast Actions ===
-        let rx = 594;
-        let qr_card = RECT {
-            left: rx,
-            top: 76,
-            right: cw - 24,
-            bottom: 452,
-        };
-        round_card(hdc, qr_card, 22, pal.surface, pal.border, 1);
-        let qr_title = if web_url.is_some() {
-            "Scan with any phone camera"
-        } else {
-            "Share with a phone"
-        };
-        draw_txt(
-            hdc,
-            qr_title,
-            RECT {
-                left: rx + 20,
-                top: 92,
-                right: cw - 40,
-                bottom: 118,
-            },
-            f_title,
-            pal.text,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        );
-        let qr_sub = if web_url.is_some() {
-            "Browser Share ON · No app needed"
-        } else {
-            "RustLink Android QR · TLS 1.3"
-        };
-        draw_txt(
-            hdc,
-            qr_sub,
-            RECT {
-                left: rx + 20,
-                top: 118,
-                right: cw - 40,
-                bottom: 138,
-            },
-            f_small,
-            if web_url.is_some() {
-                pal.mint
-            } else {
-                pal.muted
-            },
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        );
-
-        // Crisp white QR frame
-        let qr_box = RECT {
-            left: rx + 76,
-            top: 148,
-            right: cw - 100,
-            bottom: 334,
-        };
-        round_card(hdc, qr_box, 14, rgb(255, 255, 255), pal.border, 1);
-        if qr_w > 0 && qr_h > 0 && !qr_bgra.is_empty() {
-            let bmi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: core::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: qr_w as i32,
-                    biHeight: -(qr_h as i32),
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB,
-                    biSizeImage: 0,
-                    biXPelsPerMeter: 0,
-                    biYPelsPerMeter: 0,
-                    biClrUsed: 0,
-                    biClrImportant: 0,
+                    "RustLink Android QR · TLS 1.3"
                 },
-                bmiColors: [core::mem::zeroed(); 1],
+                RECT {
+                    left: rx + 16,
+                    top: 108,
+                    right: x_end - 16,
+                    bottom: 128,
+                },
+                f_small,
+                if web_url.is_some() {
+                    pal.mint
+                } else {
+                    pal.muted
+                },
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+
+            let qr_mid = (rx + x_end) / 2;
+            let qr_box = RECT {
+                left: qr_mid - 92,
+                top: 140,
+                right: qr_mid + 92,
+                bottom: 324,
             };
-            let side = 166;
-            let qx = (qr_box.left + qr_box.right - side) / 2;
-            let qy = (qr_box.top + qr_box.bottom - side) / 2;
-            StretchDIBits(
+            round_card(hdc, qr_box, 14, rgb(255, 255, 255), pal.border, 1);
+            if qr_w > 0 && qr_h > 0 && !qr_bgra.is_empty() {
+                let bmi = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: core::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: qr_w as i32,
+                        biHeight: -(qr_h as i32),
+                        biPlanes: 1,
+                        biBitCount: 32,
+                        biCompression: BI_RGB,
+                        biSizeImage: 0,
+                        biXPelsPerMeter: 0,
+                        biYPelsPerMeter: 0,
+                        biClrUsed: 0,
+                        biClrImportant: 0,
+                    },
+                    bmiColors: [core::mem::zeroed(); 1],
+                };
+                let side = 162;
+                StretchDIBits(
+                    hdc,
+                    qr_mid - side / 2,
+                    232 - side / 2,
+                    side,
+                    side,
+                    0,
+                    0,
+                    qr_w as i32,
+                    qr_h as i32,
+                    qr_bgra.as_ptr().cast(),
+                    &bmi,
+                    DIB_RGB_COLORS,
+                    SRCCOPY,
+                );
+            }
+
+            draw_pill(
                 hdc,
-                qx,
-                qy,
-                side,
-                side,
-                0,
-                0,
-                qr_w as i32,
-                qr_h as i32,
-                qr_bgra.as_ptr().cast(),
-                &bmi,
-                DIB_RGB_COLORS,
-                SRCCOPY,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 18,
+                    top: 342,
+                    right: x_end - 18,
+                    bottom: 382,
+                },
+                if web_url.is_some() {
+                    "Stop Phone Camera Share"
+                } else {
+                    "Use Phone Camera (No App)"
+                },
+                Action::ToggleWebShare,
+                if web_url.is_some() {
+                    pal.mint
+                } else {
+                    pal.accent
+                },
+                if web_url.is_some() {
+                    rgb(74, 222, 128)
+                } else {
+                    pal.accent_bright
+                },
+                if web_url.is_some() {
+                    pal.mint
+                } else {
+                    pal.accent
+                },
+                if web_url.is_some() {
+                    rgb(5, 46, 22)
+                } else {
+                    pal.accent_text
+                },
+                f_bold,
+            );
+            let hw = (x_end - rx - 46) / 2;
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 18,
+                    top: 394,
+                    right: rx + 18 + hw,
+                    bottom: 432,
+                },
+                "Copy Link",
+                Action::CopyLink,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_bold,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 28 + hw,
+                    top: 394,
+                    right: x_end - 18,
+                    bottom: 432,
+                },
+                "Manual Code",
+                Action::ShowManual,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_bold,
+            );
+
+            // Quick Actions Card
+            let act_rc = RECT {
+                left: rx,
+                top: 468,
+                right: x_end,
+                bottom: body_bot,
+            };
+            round_card(hdc, act_rc, 20, pal.surface, pal.border, 1);
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 18,
+                    top: 484,
+                    right: rx + 18 + hw,
+                    bottom: 522,
+                },
+                "Open Folder",
+                Action::OpenFolder,
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_bold,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 28 + hw,
+                    top: 484,
+                    right: x_end - 18,
+                    bottom: 522,
+                },
+                if peers.is_empty() {
+                    "GitHub"
+                } else {
+                    "Send Clipboard"
+                },
+                if peers.is_empty() {
+                    Action::OpenGitHub
+                } else {
+                    Action::SendClipboard
+                },
+                pal.surface_alt,
+                pal.accent_soft,
+                pal.border,
+                pal.text,
+                f_bold,
+            );
+            draw_pill(
+                hdc,
+                &mut zones,
+                hover_idx,
+                RECT {
+                    left: rx + 18,
+                    top: 534,
+                    right: x_end - 18,
+                    bottom: 568,
+                },
+                if auto_accept {
+                    "Auto-accept: ON  (click to ask each batch)"
+                } else {
+                    "Auto-accept: OFF  (asks once per batch)"
+                },
+                Action::ToggleAutoAccept,
+                if auto_accept {
+                    pal.accent_soft
+                } else {
+                    pal.surface_alt
+                },
+                pal.accent_soft,
+                if auto_accept { pal.mint } else { pal.border },
+                if auto_accept { pal.mint } else { pal.muted },
+                f_small,
             );
         }
-
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 22,
-                top: 348,
-                right: cw - 46,
-                bottom: 386,
-            },
-            if web_url.is_some() {
-                "Stop Phone Camera Share"
-            } else {
-                "Use Phone Camera (No App)"
-            },
-            Action::ToggleWebShare,
-            if web_url.is_some() {
-                pal.mint
-            } else {
-                pal.accent
-            },
-            pal.mint,
-            pal.border,
-            if web_url.is_some() {
-                rgb(6, 44, 34)
-            } else {
-                pal.accent_text
-            },
-            f_bold,
-        );
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 22,
-                top: 398,
-                right: rx + 168,
-                bottom: 434,
-            },
-            "Copy Link",
-            Action::CopyLink,
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_bold,
-        );
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 178,
-                top: 398,
-                right: cw - 46,
-                bottom: 434,
-            },
-            "Manual Code",
-            Action::ShowManual,
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_bold,
-        );
-
-        // Quick Actions Card
-        let act_rc = RECT {
-            left: rx,
-            top: 468,
-            right: cw - 24,
-            bottom: ch - 70,
-        };
-        round_card(hdc, act_rc, 22, pal.surface, pal.border, 1);
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 20,
-                top: 486,
-                right: rx + 168,
-                bottom: 526,
-            },
-            "Open Downloads",
-            Action::OpenFolder,
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_bold,
-        );
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 178,
-                top: 486,
-                right: cw - 44,
-                bottom: 526,
-            },
-            if peers.is_empty() {
-                "Copy Link Again"
-            } else {
-                "Send Clipboard"
-            },
-            if peers.is_empty() {
-                Action::CopyLink
-            } else {
-                Action::SendClipboard
-            },
-            pal.surface_alt,
-            pal.accent_soft,
-            pal.border,
-            pal.text,
-            f_bold,
-        );
-        draw_pill(
-            hdc,
-            &mut zones,
-            hover_idx,
-            RECT {
-                left: rx + 20,
-                top: 538,
-                right: cw - 44,
-                bottom: 572,
-            },
-            if auto_accept {
-                "Auto-accept: ON  (click to ask each time)"
-            } else {
-                "Auto-accept: OFF  (asks before saving)"
-            },
-            Action::ToggleAutoAccept,
-            if auto_accept {
-                pal.accent_soft
-            } else {
-                pal.surface_alt
-            },
-            pal.accent_soft,
-            if auto_accept { pal.mint } else { pal.border },
-            if auto_accept { pal.mint } else { pal.muted },
-            f_small,
-        );
     }
 
     // Bottom Live Progress / Status Bar
     let foot_rc = RECT {
-        left: 24,
-        top: ch - 56,
-        right: cw - 24,
+        left: x0,
+        top: footer_top,
+        right: x_end,
         bottom: ch - 16,
     };
     round_card(hdc, foot_rc, 16, pal.surface, pal.border, 1);
     if batch_active || (prog_total > 0 && can_cancel) {
         let track = RECT {
-            left: 40,
+            left: x0 + 18,
             top: ch - 29,
-            right: cw - 134,
+            right: x_end - 110,
             bottom: ch - 23,
         };
         round_card(hdc, track, 6, pal.surface_alt, pal.surface_alt, 1);
@@ -2602,14 +3265,20 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             .checked_div(prog_total)
             .unwrap_or(0);
         let fill_w = ((track.right - track.left) as u64).saturating_mul(pct) / 100;
-        let fill = RECT {
-            left: track.left,
-            top: track.top,
-            right: track.left + fill_w as i32,
-            bottom: track.bottom,
-        };
         if fill_w > 0 {
-            round_card(hdc, fill, 6, pal.mint, pal.mint, 1);
+            round_card(
+                hdc,
+                RECT {
+                    left: track.left,
+                    top: track.top,
+                    right: track.left + fill_w as i32,
+                    bottom: track.bottom,
+                },
+                6,
+                pal.accent,
+                pal.accent,
+                1,
+            );
         }
         let lbl = if prog_label.is_empty() {
             format!("Transferring…  ({pct}%)")
@@ -2620,9 +3289,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             hdc,
             &lbl,
             RECT {
-                left: 40,
+                left: x0 + 18,
                 top: ch - 52,
-                right: cw - 134,
+                right: x_end - 110,
                 bottom: ch - 30,
             },
             f_small,
@@ -2634,9 +3303,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             &mut zones,
             hover_idx,
             RECT {
-                left: cw - 122,
+                left: x_end - 98,
                 top: ch - 50,
-                right: cw - 36,
+                right: x_end - 14,
                 bottom: ch - 22,
             },
             "Cancel",
@@ -2649,9 +3318,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
         );
     } else if prog_total > 0 {
         let track = RECT {
-            left: 40,
+            left: x0 + 18,
             top: ch - 29,
-            right: cw - 40,
+            right: x_end - 18,
             bottom: ch - 23,
         };
         round_card(hdc, track, 6, pal.surface_alt, pal.surface_alt, 1);
@@ -2661,22 +3330,28 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             .checked_div(prog_total)
             .unwrap_or(0);
         let fill_w = ((track.right - track.left) as u64).saturating_mul(pct) / 100;
-        let fill = RECT {
-            left: track.left,
-            top: track.top,
-            right: track.left + fill_w as i32,
-            bottom: track.bottom,
-        };
         if fill_w > 0 {
-            round_card(hdc, fill, 6, pal.mint, pal.mint, 1);
+            round_card(
+                hdc,
+                RECT {
+                    left: track.left,
+                    top: track.top,
+                    right: track.left + fill_w as i32,
+                    bottom: track.bottom,
+                },
+                6,
+                pal.mint,
+                pal.mint,
+                1,
+            );
         }
         draw_txt(
             hdc,
             &format!("{prog_label}  ({pct}%)"),
             RECT {
-                left: 40,
+                left: x0 + 18,
                 top: ch - 52,
-                right: cw - 40,
+                right: x_end - 18,
                 bottom: ch - 30,
             },
             f_small,
@@ -2688,9 +3363,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             hdc,
             &err_msg,
             RECT {
-                left: 42,
+                left: x0 + 18,
                 top: ch - 54,
-                right: cw - 134,
+                right: x_end - 110,
                 bottom: ch - 18,
             },
             f_small,
@@ -2702,16 +3377,16 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             &mut zones,
             hover_idx,
             RECT {
-                left: cw - 122,
+                left: x_end - 98,
                 top: ch - 50,
-                right: cw - 36,
+                right: x_end - 14,
                 bottom: ch - 22,
             },
             "Retry",
             Action::RetryBatch,
             pal.accent,
-            pal.mint,
-            pal.border,
+            pal.accent_bright,
+            pal.accent,
             pal.accent_text,
             f_small,
         );
@@ -2720,9 +3395,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             hdc,
             &status,
             RECT {
-                left: 42,
+                left: x0 + 18,
                 top: ch - 54,
-                right: cw - 160,
+                right: x_end - 134,
                 bottom: ch - 18,
             },
             f_small,
@@ -2734,9 +3409,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             &mut zones,
             hover_idx,
             RECT {
-                left: cw - 148,
+                left: x_end - 122,
                 top: ch - 50,
-                right: cw - 36,
+                right: x_end - 14,
                 bottom: ch - 22,
             },
             "Open Folder",
@@ -2752,9 +3427,9 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
             hdc,
             &status,
             RECT {
-                left: 42,
+                left: x0 + 18,
                 top: ch - 54,
-                right: cw - 40,
+                right: x_end - 18,
                 bottom: ch - 18,
             },
             f_small,
@@ -2765,7 +3440,7 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
 
     BitBlt(hdc_win, 0, 0, cw, ch, hdc, 0, 0, SRCCOPY);
 
-    for f in [f_brand, f_title, f_body, f_bold, f_small, f_avatar] {
+    for f in [f_brand, f_title, f_body, f_bold, f_small, f_badge, f_avatar] {
         DeleteObject(f);
     }
     SelectObject(hdc, old_bmp);
@@ -2780,15 +3455,21 @@ unsafe fn paint_ui(hwnd: HWND, app: &Arc<Mutex<SharedApp>>) {
 
 fn handle_action(hwnd: HWND, app: &Arc<Mutex<SharedApp>>, action: Action) {
     match action {
+        Action::SelectTab(tab) => {
+            if let Ok(mut st) = app.lock() {
+                st.active_tab = tab;
+                st.show_settings = tab == NavTab::Settings;
+                st.hover_idx = None;
+            }
+        }
+        Action::OpenGitHub => {
+            let _ = std::process::Command::new("explorer.exe")
+                .arg(GITHUB_URL)
+                .spawn();
+        }
         Action::ToggleTheme => {
             if let Ok(mut st) = app.lock() {
                 st.dark_mode = !st.dark_mode;
-            }
-        }
-        Action::ToggleSettings => {
-            if let Ok(mut st) = app.lock() {
-                st.show_settings = !st.show_settings;
-                st.hover_idx = None;
             }
         }
         Action::PickFiles => {
@@ -3100,16 +3781,16 @@ unsafe extern "system" fn wnd_proc(
                 if wparam == TIMER_RADAR {
                     let animate = if let Ok(mut st) = app.lock() {
                         st.radar_phase = st.radar_phase.wrapping_add(2);
-                        !st.show_settings && st.peers.is_empty()
+                        !st.show_settings && st.active_tab == NavTab::Home && st.peers.is_empty()
                     } else {
                         false
                     };
                     if animate {
                         let r = RECT {
-                            left: 24,
-                            top: 320,
-                            right: 576,
-                            bottom: 560,
+                            left: SIDEBAR_W + 20,
+                            top: 280,
+                            right: SIDEBAR_W + 520,
+                            bottom: 615,
                         };
                         InvalidateRect(hwnd, &r, 0);
                     }
@@ -3232,6 +3913,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         auto_accept_paired: false,
         dark_mode: true,
         show_settings: false,
+        active_tab: NavTab::Home,
         status_line: "Ready — drop files or folders, pick a device, or scan with your phone."
             .to_owned(),
         pin,
@@ -3347,6 +4029,7 @@ mod tests {
             auto_accept_paired: auto_accept,
             dark_mode: true,
             show_settings: false,
+            active_tab: NavTab::Home,
             status_line: String::new(),
             pin: "00000000000000000000".to_owned(),
             phone_port: phone::DEFAULT_PHONE_PORT,

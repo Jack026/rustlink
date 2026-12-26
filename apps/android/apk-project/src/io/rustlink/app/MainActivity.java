@@ -28,10 +28,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * queue (RLP3 op=11 / op=13), aggregate + per-item progress, cancel/retry, and 1-tap clipboard sync.
  */
 public final class MainActivity extends Activity {
-    private static final int BG = 0xff0b1220, CARD = 0xff141e30, CARD_ALT = 0xff1d2b42;
-    private static final int ACCENT = 0xff38bdf8, ACCENT_DARK = 0xff072434, MINT = 0xff34d399;
+    private static final int BG = 0xff09080f, CARD = 0xff12101c, CARD_ALT = 0xff1d1831;
+    private static final int BORDER = 0xff2c2544;
+    private static final int ACCENT = 0xff6d4aff, ACCENT_DARK = 0xffffffff, MINT = 0xff22c55e;
     private static final int DANGER = 0xffef4444, WARN = 0xfff59e0b;
-    private static final int WHITE = 0xfff5f9ff, MUTED = 0xff94a3b8;
+    private static final int WHITE = 0xfff6f4ff, MUTED = 0xffa098c0;
     private static final int REQ_FILES = 7, REQ_FOLDER = 8;
     private static final int MAX_VISIBLE_QUEUE_ROWS = 30;
     private static final String PREFS = "rustlink_pair_v1", KEY_IP = "pc_ip", KEY_CODE = "pc_code", KEY_NAME = "pc_name";
@@ -86,7 +87,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent, int bg, int radiusDp) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(pill(bg, radiusDp, 0xff2a3c58, 1));
+        c.setBackground(pill(bg, radiusDp, BORDER, 1));
         c.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(12);
@@ -126,7 +127,7 @@ public final class MainActivity extends Activity {
         e.setTextColor(WHITE);
         e.setHintTextColor(MUTED);
         e.setTextSize(15);
-        e.setBackground(pill(BG, 14, 0xff2a3c58, 1));
+        e.setBackground(pill(BG, 14, BORDER, 1));
         e.setPadding(dp(14), dp(12), dp(14), dp(12));
         e.setSaveEnabled(false);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
@@ -145,22 +146,18 @@ public final class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        // Quick Share Header
+        // Obsidian-Violet RustLink Brand Header
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView badge = new TextView(this);
-        badge.setText("RL");
-        badge.setTextSize(14);
-        badge.setTypeface(Typeface.DEFAULT_BOLD);
-        badge.setTextColor(ACCENT_DARK);
-        badge.setGravity(Gravity.CENTER);
-        badge.setBackground(pill(ACCENT, 22, 0, 0));
-        top.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        ImageView badge = new ImageView(this);
+        badge.setImageResource(R.drawable.ic_rustlink);
+        badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        top.addView(badge, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(12), 0, 0, 0);
         tv(titles, "RustLink", 22, WHITE, true);
-        heroSub = tv(titles, "Quick offline sharing on Wi-Fi", 12, MINT, false);
+        heroSub = tv(titles, "Share. Transfer. Connect. • v0.6.0", 12, MINT, false);
         top.addView(titles);
         root.addView(top);
 
@@ -255,7 +252,7 @@ public final class MainActivity extends Activity {
         // Hero File & Folder Queue Card
         LinearLayout dropCard = new LinearLayout(this);
         dropCard.setOrientation(LinearLayout.VERTICAL);
-        dropCard.setBackground(pill(0xff0f2438, 22, ACCENT, 2));
+        dropCard.setBackground(pill(0xff141126, 22, ACCENT, 2));
         dropCard.setPadding(dp(16), dp(18), dp(16), dp(18));
         LinearLayout.LayoutParams dpParams = new LinearLayout.LayoutParams(-1, -2);
         dpParams.topMargin = dp(12);
