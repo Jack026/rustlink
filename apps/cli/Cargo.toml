@@ -1,0 +1,30 @@
+[package]
+name = "rustlink-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Full live offline CLI for RustLink: serve, send, discover, qr, clipboard, bench-loopback, diagnostics."
+
+[[bin]]
+name = "rustlink-cli"
+path = "src/main.rs"
+
+[dependencies]
+rustlink-core = { path = "../../crates/core" }
+rustlink-protocol = { path = "../../crates/protocol" }
+rustlink-security = { path = "../../crates/security" }
+rustlink-discovery = { path = "../../crates/discovery" }
+rustlink-pairing = { path = "../../crates/pairing" }
+rustlink-transport = { path = "../../crates/transport" }
+rustlink-storage = { path = "../../crates/storage" }
+rustlink-compression = { path = "../../crates/compression" }
+rustlink-transfer = { path = "../../crates/transfer" }
+rustlink-clipboard = { path = "../../crates/clipboard" }
+rustlink-diagnostics = { path = "../../crates/diagnostics" }
+rustlink-platform-windows = { path = "../../crates/platform-windows" }
+rustlink-platform-android = { path = "../../crates/platform-android" }
+rustlink-ui = { path = "../../crates/ui" }
+tokio.workspace = true
+
+[lints]
+workspace = true

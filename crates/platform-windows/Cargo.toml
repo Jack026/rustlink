@@ -1,0 +1,17 @@
+[package]
+name = "rustlink-platform-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Windows platform integration: DPAPI KeyStore, native clipboard, file/folder picker, firewall guidance."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+rustlink-security = { path = "../security" }
+rustlink-clipboard = { path = "../clipboard" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[lints]
+workspace = true

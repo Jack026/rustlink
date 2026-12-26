@@ -1,0 +1,36 @@
+[package]
+name = "rustlink-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RustLink Windows native desktop application (Win32 GUI + QUIC/TLS 1.3 + DPAPI + clipboard)."
+
+[[bin]]
+name = "rustlink-windows"
+path = "src/main.rs"
+
+[dependencies]
+rustlink-core = { path = "../../crates/core" }
+rustlink-protocol = { path = "../../crates/protocol" }
+rustlink-security = { path = "../../crates/security" }
+rustlink-discovery = { path = "../../crates/discovery" }
+rustlink-pairing = { path = "../../crates/pairing" }
+rustlink-transport = { path = "../../crates/transport" }
+rustlink-storage = { path = "../../crates/storage" }
+rustlink-transfer = { path = "../../crates/transfer" }
+rustlink-clipboard = { path = "../../crates/clipboard" }
+rustlink-diagnostics = { path = "../../crates/diagnostics" }
+rustlink-platform-windows = { path = "../../crates/platform-windows" }
+rustlink-ui = { path = "../../crates/ui" }
+tokio.workspace = true
+windows-sys.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies.rustls]
+workspace = true
+[dependencies.rcgen]
+workspace = true
+[dependencies.ring]
+workspace = true

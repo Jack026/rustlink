@@ -1,0 +1,720 @@
+// RustLink Desktop UI — Slint (zero webview, zero remote fonts, zero telemetry).
+// Supports Dark & Light modes and all 8 required navigation views.
+
+import { Button, ScrollView, LineEdit, CheckBox } from "std-widgets.slint";
+
+export struct PeerItem {
+    id: string,
+    alias: string,
+    endpoint: string,
+    kind: string,
+    trusted: bool,
+    source: string,
+}
+
+export struct TransferItem {
+    id: string,
+    file-name: string,
+    file-type: string,
+    progress: int,
+    speed: string,
+    avg-speed: string,
+    remaining: string,
+    eta: string,
+    connection: string,
+    state: string,
+}
+
+export struct TrustedItem {
+    id: string,
+    alias: string,
+    allow-quick: bool,
+    allow-clipboard: bool,
+    revoked: bool,
+}
+
+component NavBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> dark;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 8px;
+    background: active
+        ? (dark ? #1d4ed8 : #2563eb)
+        : (touch.has-hover ? (dark ? #1e293b : #e2e8f0) : transparent);
+
+    animate background { duration: 120ms; }
+
+    Text {
+        x: 14px;
+        width: parent.width - 24px;
+        text: root.label;
+        font-size: 13px;
+        font-weight: active ? 600 : 500;
+        color: active ? #ffffff : (dark ? #cbd5e1 : #334155);
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <bool> dark;
+    border-radius: 12px;
+    background: dark ? #111827 : #ffffff;
+    border-width: 1px;
+    border-color: dark ? #1f2937 : #e2e8f0;
+}
+
+component StatTile inherits Card {
+    in property <string> title;
+    in property <string> value;
+    in property <color> accent;
+
+    height: 76px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Text {
+            text: root.title;
+            font-size: 11px;
+            font-weight: 600;
+            color: dark ? #94a3b8 : #64748b;
+        }
+        Text {
+            text: root.value;
+            font-size: 16px;
+            font-weight: 700;
+            color: root.accent;
+            overflow: elide;
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "RustLink — Ultra-Fast Offline Sharing";
+    min-width: 920px;
+    min-height: 620px;
+    preferred-width: 1120px;
+    preferred-height: 720px;
+    background: dark-mode ? #0b1120 : #f1f5f9;
+
+    // Theme & navigation
+    in-out property <bool> dark-mode: true;
+    in-out property <int> active-nav: 0;
+
+    // Device & server status
+    in property <string> device-alias: "Windows PC";
+    in property <string> device-id-short: "--------";
+    in property <string> server-status: "Starting...";
+    in property <string> listen-endpoints: "";
+    in property <string> status-banner: "";
+    in property <bool> server-running: false;
+    in property <int> peer-count: 0;
+    in property <int> active-transfer-count: 0;
+
+    // QR pairing
+    in property <image> qr-image;
+    in property <string> pairing-uri: "";
+    in property <string> pairing-expiry: "";
+
+    // Manual send / connect
+    in-out property <string> manual-endpoint: "";
+    in property <string> selected-file: "";
+    in property <string> selected-file-size: "";
+    in-out property <bool> use-tcp-fallback: false;
+
+    // Incoming approval gate
+    in property <bool> has-pending-offer: false;
+    in property <string> pending-offer-name: "";
+    in property <string> pending-offer-size: "";
+    in property <string> pending-offer-peer: "";
+
+    // Clipboard
+    in-out property <string> clipboard-preview: "";
+    in property <string> clipboard-status: "Ready";
+    in-out property <bool> clipboard-history-enabled: false;
+    in property <[string]> clipboard-history: [];
+
+    // Settings
+    in property <string> download-dir: "";
+    in-out property <bool> compression-enabled: true;
+    in-out property <bool> auto-accept-trusted: false;
+    in-out property <string> conflict-policy-label: "Keep Both";
+    in-out property <string> bandwidth-limit: "Unlimited";
+
+    // Lists
+    in property <[PeerItem]> peers: [];
+    in property <[TransferItem]> active-transfers: [];
+    in property <[TransferItem]> history-transfers: [];
+    in property <[TrustedItem]> trusted-devices: [];
+    in property <string> diagnostics-text: "";
+    in property <string> firewall-rules-text: "";
+
+    // Callbacks into Rust controller
+    callback refresh-discovery();
+    callback regenerate-qr();
+    callback pick-file();
+    callback pick-folder();
+    callback send-selected-file(string, bool);
+    callback approve-pending-offer(bool, string);
+    callback send-clipboard-now();
+    callback read-clipboard-now();
+    callback clear-clipboard-history();
+    callback choose-download-dir();
+    callback export-diagnostics();
+    callback toggle-theme();
+    callback cycle-conflict-policy();
+    callback revoke-peer(string);
+    callback toggle-peer-clipboard(string);
+    callback toggle-peer-quick(string);
+    callback use-peer-endpoint(string);
+
+    HorizontalLayout {
+        // Sidebar Navigation
+        Rectangle {
+            width: 218px;
+            background: dark-mode ? #0f172a : #ffffff;
+            border-width: 1px;
+            border-color: dark-mode ? #1e293b : #e2e8f0;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 9px;
+                        background: #2563eb;
+                        Text {
+                            text: "RL";
+                            color: #ffffff;
+                            font-size: 14px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: "RustLink";
+                            font-size: 16px;
+                            font-weight: 800;
+                            color: dark-mode ? #f8fafc : #0f172a;
+                        }
+                        Text {
+                            text: "Offline · E2E TLS 1.3";
+                            font-size: 10px;
+                            color: #10b981;
+                            font-weight: 600;
+                        }
+                    }
+                }
+
+                Rectangle { height: 8px; }
+
+                NavBtn { label: "Home"; active: active-nav == 0; dark: dark-mode; clicked => { active-nav = 0; } }
+                NavBtn { label: "Nearby Devices"; active: active-nav == 1; dark: dark-mode; clicked => { active-nav = 1; } }
+                NavBtn { label: "Send Files"; active: active-nav == 2; dark: dark-mode; clicked => { active-nav = 2; } }
+                NavBtn { label: "Clipboard"; active: active-nav == 3; dark: dark-mode; clicked => { active-nav = 3; } }
+                NavBtn { label: "Transfer History"; active: active-nav == 4; dark: dark-mode; clicked => { active-nav = 4; } }
+                NavBtn { label: "Trusted Devices"; active: active-nav == 5; dark: dark-mode; clicked => { active-nav = 5; } }
+                NavBtn { label: "Settings"; active: active-nav == 6; dark: dark-mode; clicked => { active-nav = 6; } }
+                NavBtn { label: "Diagnostics"; active: active-nav == 7; dark: dark-mode; clicked => { active-nav = 7; } }
+
+                Rectangle { vertical-stretch: 1; }
+
+                Card {
+                    dark: dark-mode;
+                    height: 68px;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 2px;
+                        Text {
+                            text: device-alias;
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: dark-mode ? #f1f5f9 : #0f172a;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "ID: " + device-id-short;
+                            font-size: 11px;
+                            color: dark-mode ? #94a3b8 : #64748b;
+                        }
+                        Text {
+                            text: server-running ? "QUIC + TLS 1.3 Active" : "Offline";
+                            font-size: 10px;
+                            color: server-running ? #10b981 : #f59e0b;
+                            font-weight: 600;
+                        }
+                    }
+                }
+
+                Button {
+                    text: dark-mode ? "Switch to Light Mode" : "Switch to Dark Mode";
+                    clicked => { root.toggle-theme(); }
+                }
+            }
+        }
+
+        // Main Workspace Area
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 22px;
+            spacing: 14px;
+
+            // Incoming Transfer Approval Banner (never silently accepts unknown peers)
+            if has-pending-offer : Rectangle {
+                height: 64px;
+                border-radius: 10px;
+                background: #1e3a8a;
+                border-width: 1px;
+                border-color: #60a5fa;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    alignment: space-between;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: "Incoming file from " + pending-offer-peer + ": " + pending-offer-name + " (" + pending-offer-size + ")";
+                            color: #ffffff;
+                            font-size: 13px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "Conflict policy: " + conflict-policy-label + " (never overwrites silently)";
+                            color: #bfdbfe;
+                            font-size: 11px;
+                        }
+                    }
+                    Button { text: "Accept (Keep Both)"; clicked => { root.approve-pending-offer(true, "keep_both"); } }
+                    Button { text: "Decline"; clicked => { root.approve-pending-offer(false, "reject"); } }
+                }
+            }
+
+            if status-banner != "" : Rectangle {
+                height: 36px;
+                border-radius: 8px;
+                background: dark-mode ? #172554 : #dbeafe;
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: status-banner;
+                    font-size: 12px;
+                    color: dark-mode ? #bfdbfe : #1e3a8a;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // 0: HOME
+            if active-nav == 0 : ScrollView {
+                VerticalLayout {
+                    spacing: 14px;
+                    Text {
+                        text: "Home";
+                        font-size: 22px;
+                        font-weight: 800;
+                        color: dark-mode ? #f8fafc : #0f172a;
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        StatTile { horizontal-stretch: 1; dark: dark-mode; title: "TRANSPORT STATUS"; value: server-status; accent: server-running ? #10b981 : #f59e0b; }
+                        StatTile { horizontal-stretch: 1; dark: dark-mode; title: "NEARBY DEVICES"; value: peer-count; accent: #3b82f6; }
+                        StatTile { horizontal-stretch: 1; dark: dark-mode; title: "ACTIVE TRANSFERS"; value: active-transfer-count; accent: #8b5cf6; }
+                    }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        // QR Pairing Card
+                        Card {
+                            dark: dark-mode;
+                            width: 300px;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 10px;
+                                Text {
+                                    text: "Instant QR Pairing";
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    color: dark-mode ? #f8fafc : #0f172a;
+                                }
+                                Rectangle {
+                                    height: 220px;
+                                    border-radius: 10px;
+                                    background: #ffffff;
+                                    Image {
+                                        width: 204px;
+                                        height: 204px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: qr-image;
+                                        image-fit: contain;
+                                    }
+                                }
+                                Text {
+                                    text: pairing-expiry;
+                                    font-size: 11px;
+                                    color: dark-mode ? #94a3b8 : #64748b;
+                                }
+                                Button {
+                                    text: "Regenerate QR Code";
+                                    clicked => { root.regenerate-qr(); }
+                                }
+                            }
+                        }
+
+                        // Quick Actions & Endpoints Card
+                        Card {
+                            dark: dark-mode;
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 10px;
+                                Text {
+                                    text: "Quick Send & Local Endpoints";
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    color: dark-mode ? #f8fafc : #0f172a;
+                                }
+                                Text {
+                                    text: listen-endpoints == "" ? "No LAN adapter detected — connect to Wi-Fi or start a hotspot." : listen-endpoints;
+                                    font-size: 12px;
+                                    color: dark-mode ? #cbd5e1 : #334155;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Button { text: "Choose File"; clicked => { root.pick-file(); } }
+                                    Button { text: "Scan Network"; clicked => { root.refresh-discovery(); } }
+                                    Button { text: "Send Clipboard"; clicked => { root.send-clipboard-now(); } }
+                                }
+                                if selected-file != "" : Text {
+                                    text: "Selected: " + selected-file + " (" + selected-file-size + ")";
+                                    font-size: 12px;
+                                    color: #3b82f6;
+                                    overflow: elide;
+                                }
+                                LineEdit {
+                                    placeholder-text: "Peer address (e.g. 192.168.1.42:53317)";
+                                    text <=> manual-endpoint;
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    CheckBox {
+                                        text: "Force TCP + TLS 1.3 fallback";
+                                        checked <=> use-tcp-fallback;
+                                    }
+                                    Button {
+                                        text: "Send Now";
+                                        enabled: selected-file != "" && manual-endpoint != "";
+                                        clicked => { root.send-selected-file(manual-endpoint, use-tcp-fallback); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Active Transfers Preview
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 8px;
+                            Text {
+                                text: "Active Transfers";
+                                font-size: 15px;
+                                font-weight: 700;
+                                color: dark-mode ? #f8fafc : #0f172a;
+                            }
+                            if active-transfers.length == 0 : Text {
+                                text: "No active transfers. Select a file or drop an incoming connection from a paired phone.";
+                                font-size: 12px;
+                                color: dark-mode ? #94a3b8 : #64748b;
+                            }
+                            for t in active-transfers : Card {
+                                dark: dark-mode;
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 6px;
+                                    HorizontalLayout {
+                                        Text {
+                                            text: t.file-name + " [" + t.file-type + "]";
+                                            font-weight: 700;
+                                            font-size: 13px;
+                                            color: dark-mode ? #f8fafc : #0f172a;
+                                            horizontal-stretch: 1;
+                                        }
+                                        Text {
+                                            text: t.connection + " · " + t.state + " · " + t.progress + "%";
+                                            font-size: 12px;
+                                            color: #10b981;
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 8px;
+                                        border-radius: 4px;
+                                        background: dark-mode ? #1f2937 : #e2e8f0;
+                                        Rectangle {
+                                            x: 0;
+                                            y: 0;
+                                            height: parent.height;
+                                            width: parent.width * t.progress / 100;
+                                            border-radius: 4px;
+                                            background: #2563eb;
+                                        }
+                                    }
+                                    Text {
+                                        text: "Speed: " + t.speed + " | Avg: " + t.avg-speed + " | Remaining: " + t.remaining + " | ETA: " + t.eta;
+                                        font-size: 11px;
+                                        color: dark-mode ? #94a3b8 : #64748b;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1: NEARBY DEVICES
+            if active-nav == 1 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text { text: "Nearby Devices"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; horizontal-stretch: 1; }
+                        Button { text: "Refresh (mDNS + UDP)"; clicked => { root.refresh-discovery(); } }
+                    }
+                    if peers.length == 0 : Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 6px;
+                            Text { text: "No nearby devices discovered yet"; font-size: 15px; font-weight: 700; color: dark-mode ? #f8fafc : #0f172a; }
+                            Text { text: "Ensure both devices are on the same Wi-Fi network or mobile hotspot. If router client isolation blocks mDNS/UDP, scan the QR code or enter IP:port manually."; font-size: 12px; color: dark-mode ? #94a3b8 : #64748b; wrap: word-wrap; }
+                        }
+                    }
+                    for p in peers : Card {
+                        dark: dark-mode;
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Text { text: p.alias + " (" + p.kind + ")"; font-size: 14px; font-weight: 700; color: dark-mode ? #f8fafc : #0f172a; }
+                                Text { text: p.endpoint + " · ID " + p.id + " · " + p.source; font-size: 12px; color: dark-mode ? #94a3b8 : #64748b; }
+                            }
+                            Button { text: "Use for Send"; clicked => { root.use-peer-endpoint(p.endpoint); active-nav = 2; } }
+                        }
+                    }
+                }
+            }
+
+            // 2: SEND FILES
+            if active-nav == 2 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Send Files"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; }
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 12px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Button { text: "Select File..."; clicked => { root.pick-file(); } }
+                                Button { text: "Select Folder..."; clicked => { root.pick-folder(); } }
+                            }
+                            Text {
+                                text: selected-file == "" ? "No file selected." : (selected-file + " (" + selected-file-size + ")");
+                                font-size: 13px;
+                                color: dark-mode ? #e2e8f0 : #1e293b;
+                                wrap: word-wrap;
+                            }
+                            LineEdit {
+                                placeholder-text: "Target peer IP:port (e.g. 192.168.1.42:53317)";
+                                text <=> manual-endpoint;
+                            }
+                            CheckBox {
+                                text: "Force TCP + TLS 1.3 fallback (when UDP/QUIC is blocked)";
+                                checked <=> use-tcp-fallback;
+                            }
+                            Button {
+                                text: "Send Encrypted File";
+                                enabled: selected-file != "" && manual-endpoint != "";
+                                clicked => { root.send-selected-file(manual-endpoint, use-tcp-fallback); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3: CLIPBOARD
+            if active-nav == 3 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Clipboard"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; }
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+                            Text { text: "Status: " + clipboard-status; font-size: 13px; font-weight: 600; color: #10b981; }
+                            Text { text: "Clipboard preview (local only — sensitive OTP/keys skipped heuristically):"; font-size: 12px; color: dark-mode ? #94a3b8 : #64748b; }
+                            LineEdit { text <=> clipboard-preview; placeholder-text: "Paste or enter text/URL to send"; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Button { text: "Read Local Clipboard"; clicked => { root.read-clipboard-now(); } }
+                                Button { text: "Send Clipboard to Peer"; clicked => { root.send-clipboard-now(); } }
+                                Button { text: "Clear History"; clicked => { root.clear-clipboard-history(); } }
+                            }
+                            CheckBox {
+                                text: "Enable clipboard history (disabled by default for privacy)";
+                                checked <=> clipboard-history-enabled;
+                            }
+                        }
+                    }
+                    for item in clipboard-history : Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 10px;
+                            Text { text: item; font-size: 12px; color: dark-mode ? #cbd5e1 : #334155; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+
+            // 4: TRANSFER HISTORY
+            if active-nav == 4 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Transfer History"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; }
+                    if history-transfers.length == 0 : Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 20px;
+                            Text { text: "No completed transfers recorded in this session."; font-size: 13px; color: dark-mode ? #94a3b8 : #64748b; }
+                        }
+                    }
+                    for h in history-transfers : Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 3px;
+                            Text { text: h.file-name + " · " + h.state; font-size: 13px; font-weight: 700; color: dark-mode ? #f8fafc : #0f172a; }
+                            Text { text: h.connection + " · Avg " + h.avg-speed; font-size: 11px; color: dark-mode ? #94a3b8 : #64748b; }
+                        }
+                    }
+                }
+            }
+
+            // 5: TRUSTED DEVICES
+            if active-nav == 5 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Trusted Devices"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; }
+                    if trusted-devices.length == 0 : Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 20px;
+                            Text { text: "No paired trusted devices yet. Scan the QR code from Home using RustLink for Android."; font-size: 13px; color: dark-mode ? #94a3b8 : #64748b; wrap: word-wrap; }
+                        }
+                    }
+                    for d in trusted-devices : Card {
+                        dark: dark-mode;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Text { text: d.alias + (d.revoked ? " [REVOKED]" : ""); font-size: 13px; font-weight: 700; color: d.revoked ? #ef4444 : (dark-mode ? #f8fafc : #0f172a); }
+                                Text { text: "ID: " + d.id; font-size: 11px; color: dark-mode ? #94a3b8 : #64748b; }
+                            }
+                            Button { text: d.allow-clipboard ? "Clipboard: ON" : "Clipboard: OFF"; clicked => { root.toggle-peer-clipboard(d.id); } }
+                            Button { text: d.allow-quick ? "QuickSend: ON" : "QuickSend: OFF"; clicked => { root.toggle-peer-quick(d.id); } }
+                            Button { text: "Revoke"; clicked => { root.revoke-peer(d.id); } }
+                        }
+                    }
+                }
+            }
+
+            // 6: SETTINGS
+            if active-nav == 6 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Settings"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; }
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: "Download folder: " + download-dir; font-size: 13px; color: dark-mode ? #e2e8f0 : #1e293b; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                                Button { text: "Change Folder..."; clicked => { root.choose-download-dir(); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: "Conflict policy: " + conflict-policy-label; font-size: 13px; color: dark-mode ? #e2e8f0 : #1e293b; horizontal-stretch: 1; vertical-alignment: center; }
+                                Button { text: "Cycle Policy"; clicked => { root.cycle-conflict-policy(); } }
+                            }
+                            CheckBox {
+                                text: "Adaptive Zstandard compression (auto-skips media/archives & high CPU)";
+                                checked <=> compression-enabled;
+                            }
+                            CheckBox {
+                                text: "Allow Quick-Send auto-accept from explicitly trusted devices only";
+                                checked <=> auto-accept-trusted;
+                            }
+                            CheckBox {
+                                text: "Dark Mode";
+                                checked <=> dark-mode;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7: DIAGNOSTICS
+            if active-nav == 7 : ScrollView {
+                VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text { text: "Diagnostics"; font-size: 22px; font-weight: 800; color: dark-mode ? #f8fafc : #0f172a; horizontal-stretch: 1; }
+                        Button { text: "Export Privacy-Safe Report"; clicked => { root.export-diagnostics(); } }
+                    }
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+                            Text { text: "Recommended Private-LAN Windows Firewall Rules (non-admin preview — never disables firewall)"; font-size: 12px; font-weight: 700; color: dark-mode ? #f8fafc : #0f172a; }
+                            Text { text: firewall-rules-text; font-size: 11px; color: dark-mode ? #94a3b8 : #475569; wrap: word-wrap; }
+                        }
+                    }
+                    Card {
+                        dark: dark-mode;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+                            Text { text: "Live Redacted Event Log"; font-size: 12px; font-weight: 700; color: dark-mode ? #f8fafc : #0f172a; }
+                            Text { text: diagnostics-text; font-size: 11px; color: dark-mode ? #cbd5e1 : #334155; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

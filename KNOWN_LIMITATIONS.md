@@ -1,0 +1,8 @@
+# RustLink — Known Limitations
+
+1. **Android App (`v0.4.0`) Uses `RLP2` TLS 1.3 + SHA-256 Java Protocol Client:** Works directly with Windows `rustlink-windows.exe` on TCP `45319` (verified end-to-end by `phone::tests::android_interop`), without needing the Android NDK `.so`. For PC-to-PC transfers, RustLink uses the full Rust `quinn` (QUIC) + `rustls` + `blake3` + `zstd` engine on port `45317`.
+2. **Browser Share Uses Plain Local HTTP (Token-Protected):** Because browsers show scary self-signed TLS warnings for LAN IPs, optional **Browser Share (No App)** (disabled by default) uses a 128-bit random URL token over local Wi-Fi HTTP (`:45320`). Use the **RustLink Android app** for TLS 1.3 encryption and certificate pinning on untrusted/shared Wi-Fi.
+3. **Physical Phone Testing Pending:** Zero Android devices were connected via ADB (`adb devices`), so physical Wi-Fi/hotspot tests and router client-isolation tests remain to be validated by the user.
+4. **Windows Native Win32 GUI:** Preserves [apps/windows/ui/main.slint](apps/windows/ui/main.slint) in the repository for future Slint builds (now that disk space is `22.24 GB` free if desired), while shipping the ultra-fast `4.76 MB` / `19.9 MB` RAM native Win32 app in `dist/`.
+5. **Debug-Signed APK / Unsigned Windows Binaries:** Built with local Android debug keystore and unsigned Windows PE binaries for local/development use.
+6. **Public Wi-Fi / Router Client Isolation:** Some public networks block device-to-device LAN traffic completely. Use Windows Mobile Hotspot or Android Mobile Hotspot if a phone cannot reach `192.168.31.182`.

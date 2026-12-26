@@ -1,0 +1,13 @@
+[package]
+name = "rustlink-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Storage abstractions, path-jail validation, real disk staging, durable chunk journal, and BLAKE3 verification."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+blake3.workspace = true
+
+[lints]
+workspace = true

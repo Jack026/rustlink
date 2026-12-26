@@ -1,0 +1,13 @@
+[package]
+name = "rustlink-clipboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bidirectional clipboard sync engine with loop prevention, dedup, size limits, and privacy guards."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+rustlink-security = { path = "../security" }
+
+[lints]
+workspace = true

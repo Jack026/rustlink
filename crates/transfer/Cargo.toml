@@ -1,0 +1,19 @@
+[package]
+name = "rustlink-transfer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Adaptive chunk sizing, streaming send/receive engine with BLAKE3, Zstd, resume, and fair scheduler."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+rustlink-protocol = { path = "../protocol" }
+rustlink-security = { path = "../security" }
+rustlink-storage = { path = "../storage" }
+rustlink-compression = { path = "../compression" }
+rustlink-transport = { path = "../transport" }
+tokio.workspace = true
+blake3.workspace = true
+
+[lints]
+workspace = true

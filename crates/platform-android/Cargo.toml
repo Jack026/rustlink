@@ -1,0 +1,9 @@
+[package]
+name = "rustlink-platform-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Android platform integration contracts (SAF, MediaStore, clipboard rules, lifecycle, foreground service)."
+
+[lints]
+workspace = true

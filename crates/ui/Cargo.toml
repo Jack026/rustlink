@@ -1,0 +1,13 @@
+[package]
+name = "rustlink-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UI view-model, navigation state, theme mode, and transfer card formatting for RustLink (Slint UI pending disk space)."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+rustlink-transfer = { path = "../transfer" }
+
+[lints]
+workspace = true

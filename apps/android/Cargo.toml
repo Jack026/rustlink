@@ -1,0 +1,16 @@
+[package]
+name = "rustlink-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RustLink Android native library scaffold (JNI + SAF + foreground service pending Android NDK)."
+
+[lib]
+name = "rustlink_android"
+crate-type = ["rlib"]
+
+[dependencies]
+rustlink-platform-android = { path = "../../crates/platform-android" }
+
+[lints]
+workspace = true

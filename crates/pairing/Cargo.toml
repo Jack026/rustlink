@@ -1,0 +1,13 @@
+[package]
+name = "rustlink-pairing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "QR pairing payload codec, real QR matrix generation, expiration, single-use replay defense, and SAS."
+
+[dependencies]
+rustlink-core = { path = "../core" }
+qrcode.workspace = true
+
+[lints]
+workspace = true
