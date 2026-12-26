@@ -24,8 +24,8 @@ use rustlink_protocol::{
     TransferOfferMsg,
 };
 use rustlink_security::{
-    blake3_hash, pairing_sas_digest, CryptoProvider, DeviceIdentity, KeyStore, PeerPinPolicy,
-    ReplayWindow, TrustStore, TrustedPeer,
+    blake3_hash, pairing_sas_digest, CryptoProvider, DeviceIdentity, PeerPinPolicy, ReplayWindow,
+    TrustStore, TrustedPeer,
 };
 use rustlink_storage::{collect_batch_items, BatchSourceItem, LocalDiskStorage};
 use rustlink_transfer::{
@@ -57,6 +57,7 @@ fn now_unix_ms() -> u64 {
 fn load_or_create_identity(alias: &str) -> Result<DeviceIdentity, String> {
     #[cfg(windows)]
     {
+        use rustlink_security::KeyStore;
         let dir = rustlink_platform_windows::default_app_data_dir().join("keys");
         if let Ok(ks) = rustlink_platform_windows::DpapiKeyStore::open(&dir) {
             if let Ok(Some(bytes)) = ks.load_secret("identity_ed25519") {

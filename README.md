@@ -225,13 +225,13 @@ A zero-dependency offline HTML fallback also lives in [website/index.html](websi
 - Live Windows GUI smoke test: **PASS** (`~20.1 MB` RAM, ports `45317/45318/45319` active, Browser Share `45320` OFF)
 - Website `web/` production build & live browser QA (`1440×900` + `375×812`): **PASS** (`0` console errors, real-time WebGL 3D hero verified)
 
-See [TEST_REPORT.md](TEST_REPORT.md), [BENCHMARKS.md](BENCHMARKS.md), and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for full details.
+See [BENCHMARKS.md](BENCHMARKS.md) and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for full details.
 
 ---
 
 ## Documentation
 
-[ARCHITECTURE.md](ARCHITECTURE.md) · [SECURITY.md](SECURITY.md) · [BENCHMARKS.md](BENCHMARKS.md) · [TEST_REPORT.md](TEST_REPORT.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [PLAN.md](PLAN.md) · [PROGRESS.md](PROGRESS.md) · [web/README.md](web/README.md)
+[ARCHITECTURE.md](ARCHITECTURE.md) · [SECURITY.md](SECURITY.md) · [BENCHMARKS.md](BENCHMARKS.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [web/README.md](web/README.md)
 
 ---
 

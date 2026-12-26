@@ -1,9 +1,28 @@
+# Rust build artifacts
 /target/
 **/*.rs.bk
 *.pdb
+
+# Release binaries & compiled native artifacts (publish via GitHub Releases)
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
 *.apk
 *.aab
 *.idsig
+
+# Android / Gradle build outputs & Java bytecode
+apps/android/gradle-project/.gradle/
+apps/android/gradle-project/build/
+apps/android/gradle-project/app/build/
+apps/android/apk-project/build/
+*.class
+*.dex
+local.properties
+
+# Signing keys, certificates, secrets & environment files
 *.keystore
 *.jks
 *.pfx
@@ -11,15 +30,39 @@
 *.key
 *.pem
 .env
-local.properties
-apps/android/gradle-project/.gradle/
-apps/android/gradle-project/build/
-apps/android/gradle-project/app/build/
-apps/android/apk-project/build/
+.env.*
+!.env.example
+
+# Web frontend dependencies & build outputs
 web/node_modules/
 web/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime data, received files, logs & temporary artifacts
 Received/
+RustLinkDownloads/
 logs/
 *.log
+*.tmp
+*.bak
+*.orig
+
+# Internal / local audit & working docs (kept locally, excluded from GitHub)
+/PLAN.md
+/PROGRESS.md
+/TEST_REPORT.md
+/docs/
+
+# OS & editor files
 .DS_Store
 Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
