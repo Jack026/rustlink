@@ -35,7 +35,7 @@ All external links, release versions, download assets, and verified SHA-256 chec
 A ready-to-run workflow is included at `../.github/workflows/deploy-web.yml`.
 
 1. Push the repository to GitHub (`https://github.com/Jack026/rustlink`, branch `main`).
-2. In your GitHub repo, open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+2. Create a fine-grained personal access token with **Pages: write** permission and add it to the repository as the Actions secret `PAGES_TOKEN`. The workflow uses it to enable GitHub Pages if needed.
 3. On every push touching `web/**`, GitHub Actions automatically runs `npm ci && npm run build` and deploys `web/dist/` to `https://jack026.github.io/rustlink/`.
 4. Asset paths use `base: './'` inside `vite.config.ts`, so images, SVGs, CSS, and JS resolve correctly on both root domains and `/rustlink/` subpaths.
 
